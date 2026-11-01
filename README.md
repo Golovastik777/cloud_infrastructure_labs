@@ -15,6 +15,7 @@
 | 1 | Сетевая архитектура облака: VPC, балансировщики, связность | [`lab1/report.md`](lab1/report.md), [`lab1/scheme/vpc.png`](lab1/scheme/vpc.png) |
 | 2 | Полный мониторинг API-бэкенда: метрики, логи, трейсы, алерты | [`lab-2/README.md`](lab-2/README.md), раздел «Лабораторная работа 2» в [`lab1/report.md`](lab1/report.md) |
 | 3 | Сетевая архитектура: развитие сети — телеметрия в VPC, `alb-mgmt`, Flow Logs → Loki | раздел «Лабораторная работа 3» в [`lab1/report.md`](lab1/report.md), [`lab-3/scheme/telemetry.mmd`](lab-3/scheme/telemetry.mmd) |
+| 4 | Kafka между оформлением заказа и складом: Strimzi (KRaft) на k3s через Helm, Kafka UI, мониторинг и алерты | [`lab-4/README.md`](lab-4/README.md), раздел «Лабораторная работа 4» в [`lab1/report.md`](lab1/report.md) |
 
 ## Структура
 
@@ -34,8 +35,15 @@ cloud_infrastructure_labs/
 │   ├── alert-receiver/
 │   ├── configs/
 │   └── screenshots/
-└── lab-3/
-    └── scheme/
-        └── telemetry.mmd  # схема телеметрии в VPC (Mermaid)
+├── lab-3/
+│   └── scheme/
+│       └── telemetry.mmd  # схема телеметрии в VPC (Mermaid)
+└── lab-4/
+    ├── README.md          # запуск через Helm, ситуации, дашборд, алерты
+    ├── order-service/     # издатель OrderCreated
+    ├── picker-service/    # сборщик, группа потребителей
+    ├── k8s/               # оператор Strimzi, стек мониторинга
+    ├── charts/neoshop/    # Kafka, топик, сервисы, Kafka UI, алерты — всё через values.yaml
+    └── screenshots/
 ```
 
