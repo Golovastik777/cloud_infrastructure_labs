@@ -14,6 +14,7 @@
 | --- | --- | --- |
 | 1 | Сетевая архитектура облака: VPC, балансировщики, связность | [`lab1/report.md`](lab1/report.md), [`lab1/scheme/vpc.png`](lab1/scheme/vpc.png) |
 | 2 | Полный мониторинг API-бэкенда: метрики, логи, трейсы, алерты | [`lab-2/README.md`](lab-2/README.md), раздел «Лабораторная работа 2» в [`lab1/report.md`](lab1/report.md) |
+| 3 | Сетевая архитектура: развитие сети — телеметрия в VPC, `alb-mgmt`, Flow Logs → Loki | раздел «Лабораторная работа 3» в [`lab1/report.md`](lab1/report.md), [`lab-3/scheme/telemetry.mmd`](lab-3/scheme/telemetry.mmd) |
 
 ## Структура
 
@@ -26,12 +27,15 @@ cloud_infrastructure_labs/
 │   └── scheme/
 │       ├── vpc.png
 │       └── vpc.svg
-└── lab-2/
-    ├── README.md          # запуск стенда мониторинга, метрики, алерты
-    ├── docker-compose.yml
-    ├── app/               # заглушка NeoShop API
-    ├── alert-receiver/
-    ├── configs/
-    └── screenshots/
+├── lab-2/
+│   ├── README.md          # запуск стенда мониторинга, метрики, алерты
+│   ├── docker-compose.yml
+│   ├── app/               # заглушка NeoShop API
+│   ├── alert-receiver/
+│   ├── configs/
+│   └── screenshots/
+└── lab-3/
+    └── scheme/
+        └── telemetry.mmd  # схема телеметрии в VPC (Mermaid)
 ```
 

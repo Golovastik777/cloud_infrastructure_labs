@@ -1,0 +1,50 @@
+%% Лаба 3 — служебные сервисы (телеметрия) в VPC NeoShop.
+%% Базовая сеть (подсети, ALB, NAT, VGW, БД) — схема Лабы 1: lab1/scheme/vpc.png
+flowchart TB
+  eng["Инженеры<br/>офис 192.168.0.0/16<br/>VPN-пул 10.8.0.0/24"]
+  internet(["Интернет<br/>Telegram, почтовый API"])
+
+  subgraph vpc["VPC neoshop-prod 10.20.0.0/16 · ru-central-1 · AZ a/b/c"]
+    vgw["VGW / TGW<br/>Direct Connect + Site-to-Site VPN"]
+
+    subgraph pub["public-a/b/c"]
+      nat["NAT GW ×3<br/>по одному на AZ"]
+    end
+
+    subgraph priv["private-a/b/c · 10.20.16.0/22 · 10.20.20.0/22 · 10.20.24.0/22"]
+      albm["alb-mgmt · internal ALB · L7<br/>ноды в a/b/c, без публичного IP<br/>grafana / jaeger / alertmanager .neoshop.internal"]
+      apps["Web · API · Workers · ASG в a/b/c<br/>метрики на :9464, не на :8080<br/>агент Alloy на каждом узле"]
+      graf["Grafana ×2 · a, b<br/>provisioning из git"]
+      prom["Prometheus ×2 · a, b<br/>одинаковый конфиг"]
+      am["Alertmanager ×3 · a, b, c<br/>кластер :9094, без дублей"]
+      loki["Loki ×3 · a, b, c<br/>replication_factor 3 + ruler"]
+      jaeger["Jaeger collector/query ×2"]
+      ost[("OpenSearch для трейсов ×3<br/>отдельно от поиска каталога")]
+    end
+
+    subgraph data["data-a/b/c · без изменений"]
+      db[("PostgreSQL · Redis<br/>5432 / 6379 только от SG-api")]
+    end
+
+    s3["S3 VPC Endpoint · gateway"]
+    fl["VPC Flow Logs · ALL"]
+  end
+
+  eng -->|"443 через DX / VPN"| vgw
+  vgw --> albm
+  albm -->|":3000"| graf
+  graf -->|":9090"| prom
+  graf -->|":3100"| loki
+  graf -->|":16686"| jaeger
+  prom -->|"scrape :9464"| apps
+  apps -->|"логи :3100"| loki
+  apps -->|"OTLP :4317"| jaeger
+  jaeger -->|":9200"| ost
+  prom -->|"алерты :9093"| am
+  loki -->|"алерты по Flow Logs :9093"| am
+  am -->|":443"| nat
+  nat --> internet
+  loki -->|"чанки"| s3
+  fl -->|"хранение 1 год"| s3
+  s3 -.->|"импорт Flow Logs"| loki
+  apps -.->|"только API :5432 / :6379"| db
