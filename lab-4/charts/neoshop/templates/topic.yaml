@@ -1,0 +1,13 @@
+# Топик заказов. Изменения partitions/retention здесь — топик-оператор применяет их в Kafka
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: {{ .Values.topic.name }}
+  labels:
+    strimzi.io/cluster: {{ .Values.kafka.cluster }}
+spec:
+  partitions: {{ .Values.topic.partitions }}
+  replicas: {{ .Values.kafka.replicationFactor }}
+  config:
+    cleanup.policy: delete                              # старые сегменты удаляются по retention, а не сжимаются по ключу
+    retention.ms: {{ int64 .Values.topic.retentionMs }}  # int64 — иначе Helm выведет 6.048e+08

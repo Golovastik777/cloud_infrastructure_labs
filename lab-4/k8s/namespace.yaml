@@ -1,0 +1,5 @@
+# Неймспейс магазина: Kafka-кластер, топики и сервисы NeoShop (Лаба 4)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: neoshop

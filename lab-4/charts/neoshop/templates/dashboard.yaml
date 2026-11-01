@@ -1,0 +1,10 @@
+# Часть 6: дашборд Grafana. Сайдкар Grafana подхватывает ConfigMap с меткой grafana_dashboard=1
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: neoshop-kafka-dashboard
+  labels:
+    grafana_dashboard: "1"
+data:
+  neoshop-kafka.json: |-
+{{ .Files.Get "dashboards/neoshop-kafka.json" | indent 4 }}

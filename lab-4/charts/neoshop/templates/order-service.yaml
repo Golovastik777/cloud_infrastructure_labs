@@ -1,0 +1,54 @@
+# order-service: публикует OrderCreated в топик заказов
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+  labels:
+    app: order-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: order-service
+  template:
+    metadata:
+      labels:
+        app: order-service
+    spec:
+      containers:
+        - name: order-service
+          image: {{ .Values.orderService.image }}
+          imagePullPolicy: Never   # образ собран локально в Docker Colima, который использует k3s; из реестра не тянуть
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: {{ .Values.kafka.cluster }}-kafka-bootstrap:9092
+            - name: KAFKA_TOPIC
+              value: {{ .Values.topic.name }}
+            - name: INSTANCE_NAME          # имя пода — видно на странице и в заголовках сообщений
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+          resources:
+            requests:
+              memory: 64Mi
+              cpu: 50m
+            limits:
+              memory: 192Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-service
+spec:
+  type: LoadBalancer   # ServiceLB в k3s открывает порт на узле, Colima пробрасывает его на localhost
+  selector:
+    app: order-service
+  ports:
+    - port: {{ .Values.orderService.port }}
+      targetPort: 8000

@@ -1,0 +1,91 @@
+# Мониторинг (Лаба 4, часть 6): Prometheus Operator, Prometheus, Alertmanager, Grafana, kube-state-metrics.
+# Пароль Grafana — в lab-4/.env (не в git), из него создаётся секрет:
+#   source .env && kubectl create namespace monitoring
+#   kubectl -n monitoring create secret generic grafana-admin \
+#     --from-literal=admin-user=admin --from-literal=admin-password="$GRAFANA_ADMIN_PASSWORD"
+#   helm upgrade --install monitoring oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack \
+#     --version 92.10.1 -n monitoring -f k8s/monitoring-values.yaml
+
+# Мониторим Kafka магазина, а не сам Kubernetes: встроенные правила и скрейп компонентов кластера выключены
+defaultRules:
+  create: false
+kubernetesServiceMonitors:
+  enabled: false
+nodeExporter:
+  enabled: false
+
+prometheus:
+  service:
+    type: LoadBalancer            # http://localhost:9090
+    reloaderWebPort: 0            # не публиковать служебный порт 8080 config-reloader: на localhost:8080 — Kafka UI
+  prometheusSpec:
+    scrapeInterval: 15s
+    retention: 2d
+    # брать PodMonitor и PrometheusRule из любых неймспейсов, а не только помеченные release=monitoring:
+    # правила и скрейп Kafka лежат в чарте магазина
+    podMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+
+# Сервис Alertmanager в чарте всегда публикует ещё и служебный 8080 (config-reloader), а он на узле занят
+# Kafka UI. Поэтому штатный сервис остаётся внутренним, а на localhost:9093 — отдельный, только с портом 9093
+extraManifests:
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: alertmanager-local
+    spec:
+      type: LoadBalancer          # http://localhost:9093
+      selector:
+        app.kubernetes.io/name: alertmanager
+        alertmanager: monitoring-kube-prometheus-alertmanager
+      ports:
+        - name: http-web
+          port: 9093
+          targetPort: 9093
+
+grafana:
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  service:
+    type: LoadBalancer
+    port: 3000                    # http://localhost:3000
+  sidecar:
+    dashboards:
+      searchNamespace: ALL        # дашборд — ConfigMap с меткой grafana_dashboard=1 из чарта магазина
+
+# Статус ресурсов Strimzi как метрика — по примеру Strimzi (examples/metrics/kube-state-metrics).
+# Ловит то, чего не видно в метриках Kafka: оператор отверг изменение конфига (Helm при этом «deployed»)
+kube-state-metrics:
+  collectors: []                  # стандартные метрики Kubernetes не нужны — только KafkaTopic
+  rbac:
+    extraRules:
+      - apiGroups: [kafka.strimzi.io]
+        resources: [kafkatopics]
+        verbs: [list, watch]
+  customResourceState:
+    enabled: true
+    config:
+      spec:
+        resources:
+          - groupVersionKind:
+              group: kafka.strimzi.io
+              version: v1
+              kind: KafkaTopic
+            metricNamePrefix: strimzi_kafka_topic
+            metrics:
+              - name: resource_info
+                help: "Состояние ресурса KafkaTopic: ready=True — Kafka приведена к описанию"
+                each:
+                  type: Info
+                  info:
+                    labelsFromPath:
+                      name: [metadata, name]
+            labelsFromPath:
+              exported_namespace: [metadata, namespace]
+              ready: [status, conditions, "[type=Ready]", status]
+              reason: [status, conditions, "[type=Ready]", reason]
+              partitions: [spec, partitions]
+              topicName: [status, topicName]

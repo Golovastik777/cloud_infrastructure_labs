@@ -1,0 +1,55 @@
+# Единственное место, где меняется стенд Лабы 4. Любое изменение — правка этого файла и:
+#   helm upgrade --install neoshop charts/neoshop -n neoshop
+
+# Kafka-кластер в режиме KRaft — его разворачивает оператор Strimzi
+kafka:
+  cluster: neoshop              # клиенты подключаются к сервису neoshop-kafka-bootstrap:9092
+  version: 4.3.1
+  metadataVersion: 4.3-IV0
+  # Вариант A: один узел с ролями controller + broker — только для стенда.
+  # В проде — отдельные пулы: 3 контроллера и 3+ брокера по зонам a/b/c.
+  nodes: 1
+  storage: 5Gi                  # PVC: данные переживают перезапуск пода
+  memory: 1Gi                   # лимит пода
+  heap: 512m                    # куча JVM — примерно половина лимита, остальное page cache и off-heap
+  # Копий каждой партиции — не больше числа брокеров. С одним узлом acks=all ждёт одну копию.
+  # В проде: replicationFactor 3, minInsyncReplicas 2 — переживает потерю одного брокера.
+  replicationFactor: 1
+  minInsyncReplicas: 1
+  # Часть 6: Kafka Exporter считает lag только по нашему топику и группе — меньше лишних рядов в Prometheus
+  exporterTopicRegex: orders
+  exporterGroupRegex: picker-service
+
+# Топик заказов — его создаёт и меняет топик-оператор по ресурсу KafkaTopic
+topic:
+  name: orders
+  partitions: 6                 # ситуация 1, распродажа: было 3. Уменьшить нельзя — оператор отвечает NotSupported
+  retentionMs: 604800000        # 7 дней. В ситуации 6 ставили 60000 (1 мин) — прочитанные заказы удалились по retention
+
+# Издатель заказов — страница с кнопкой на http://localhost:8001
+orderService:
+  image: neoshop/order-service:0.1.0
+  port: 8001
+
+# Сборщики склада — одна группа потребителей, у каждого своя страница:
+# picker-0 → http://localhost:8002, picker-1 → :8003, …
+picker:
+  image: neoshop/picker-service:0.1.0
+  replicas: 2                   # склад открыт (ситуация 2 — 7 сборщиков, ситуации 4–5 — 0)
+  groupId: picker-service
+  autoOffsetReset: earliest     # новая группа читает топик с начала, а не только новые заказы
+  processingMs: 1000            # ситуация 3: «деплой» новой версии — сборка быстрее (было 1500)
+  basePort: 8002
+
+# Kafka UI — топики, сообщения, консьюмер-группы, lag, сброс offset: http://localhost:8080
+kafkaUi:
+  image: provectuslabs/kafka-ui:v0.7.2
+  port: 8080
+
+# Часть 6: алерты. Пороги — от пропускной способности склада:
+# 2 сборщика при сборке 1 с разбирают ~120 заказов в минуту
+alerts:
+  backlogThreshold: 300         # заказов в очереди ≈ 2,5 минуты работы склада
+  backlogFor: 3m                # держится 3 минуты — не всплеск, склад не справляется
+  stallWindow: 2m               # lag > 0, а offset группы не двигаются 2 минуты: дольше паузы деплоя (45 с)
+  topicNotReadyFor: 5m          # KafkaTopic не Ready 5 минут — оператор отверг изменение конфига

@@ -1,0 +1,7 @@
+# Оператор Strimzi (Лаба 4) — ставится один раз на кластер, отдельно от приложения:
+#   helm upgrade --install strimzi oci://quay.io/strimzi-helm/strimzi-kafka-operator \
+#     --version 1.3.0 -n strimzi --create-namespace -f k8s/strimzi-values.yaml
+
+# Сам оператор живёт в неймспейсе strimzi, а ресурсы Kafka/KafkaTopic ищет только в неймспейсе магазина
+watchNamespaces:
+  - neoshop

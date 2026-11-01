@@ -1,0 +1,79 @@
+# picker-service: сборщики склада, читают топик заказов одной группой.
+# StatefulSet, а не Deployment: поды получают стабильные имена picker-0, picker-1, …
+# По ним адресуется Service каждого сборщика, и имя экземпляра не меняется после перезапуска.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: picker
+  labels:
+    app: picker
+spec:
+  serviceName: picker
+  replicas: {{ .Values.picker.replicas }}
+  podManagementPolicy: Parallel   # при масштабировании поды стартуют сразу, а не по очереди
+  selector:
+    matchLabels:
+      app: picker
+  template:
+    metadata:
+      labels:
+        app: picker
+    spec:
+      containers:
+        - name: picker
+          image: {{ .Values.picker.image }}
+          imagePullPolicy: Never
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: {{ .Values.kafka.cluster }}-kafka-bootstrap:9092
+            - name: KAFKA_TOPIC
+              value: {{ .Values.topic.name }}
+            - name: KAFKA_GROUP_ID
+              value: {{ .Values.picker.groupId }}
+            - name: AUTO_OFFSET_RESET
+              value: {{ .Values.picker.autoOffsetReset }}
+            - name: PROCESSING_MS
+              value: {{ .Values.picker.processingMs | quote }}
+            - name: INSTANCE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+          resources:
+            requests:
+              memory: 64Mi
+              cpu: 50m
+            limits:
+              memory: 192Mi
+---
+# headless Service: StatefulSet через него даёт подам DNS-имена
+apiVersion: v1
+kind: Service
+metadata:
+  name: picker
+spec:
+  clusterIP: None
+  selector:
+    app: picker
+  ports:
+    - port: 8000
+{{- range $i := until (int .Values.picker.replicas) }}
+---
+# страница picker-{{ $i }} — Service выбирает ровно один под по его имени
+apiVersion: v1
+kind: Service
+metadata:
+  name: picker-{{ $i }}
+spec:
+  type: LoadBalancer
+  selector:
+    statefulset.kubernetes.io/pod-name: picker-{{ $i }}
+  ports:
+    - port: {{ add $.Values.picker.basePort $i }}
+      targetPort: 8000
+{{- end }}

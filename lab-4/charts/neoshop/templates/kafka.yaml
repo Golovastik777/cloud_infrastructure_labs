@@ -1,0 +1,63 @@
+# Узлы кластера: сколько их, какие роли, какие диски
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  labels:
+    strimzi.io/cluster: {{ .Values.kafka.cluster }}
+spec:
+  replicas: {{ .Values.kafka.nodes }}
+  roles:
+    - controller   # метаданные кластера (KRaft вместо ZooKeeper)
+    - broker       # хранит и отдаёт сообщения
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: {{ .Values.kafka.storage }}
+        kraftMetadata: shared   # журнал метаданных KRaft на том же томе, что и данные
+        deleteClaim: false      # удаление кластера не стирает данные
+  resources:
+    requests:
+      memory: {{ .Values.kafka.memory }}
+      cpu: 250m
+    limits:
+      memory: {{ .Values.kafka.memory }}
+  jvmOptions:
+    -Xms: {{ .Values.kafka.heap }}
+    -Xmx: {{ .Values.kafka.heap }}
+---
+# Сам кластер: версия, listeners, настройки брокеров
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: {{ .Values.kafka.cluster }}
+spec:
+  kafka:
+    version: {{ .Values.kafka.version }}
+    metadataVersion: {{ .Values.kafka.metadataVersion }}
+    listeners:
+      # Все клиенты — внутри кластера, поэтому достаточно внутреннего listener без TLS.
+      # advertised.listeners оператор выставляет сам: адрес каждого пода по DNS.
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+    config:
+      auto.create.topics.enable: false   # топик появляется только из KafkaTopic, а не от первого продюсера
+      default.replication.factor: {{ .Values.kafka.replicationFactor }}
+      min.insync.replicas: {{ .Values.kafka.minInsyncReplicas }}
+      # служебные топики: offsets консьюмер-групп и транзакции
+      offsets.topic.replication.factor: {{ .Values.kafka.replicationFactor }}
+      transaction.state.log.replication.factor: {{ .Values.kafka.replicationFactor }}
+      transaction.state.log.min.isr: {{ .Values.kafka.minInsyncReplicas }}
+    # метрики брокера сразу в формате Prometheus (порт 9404), без JMX-экспортера и его правил
+    metricsConfig:
+      type: strimziMetricsReporter
+  entityOperator:
+    topicOperator: {}   # следит за KafkaTopic и приводит топики в Kafka к описанию
+  # offset топиков и lag консьюмер-групп: сама Kafka lag не считает, его вычисляет экспортер
+  kafkaExporter:
+    topicRegex: {{ .Values.kafka.exporterTopicRegex | quote }}
+    groupRegex: {{ .Values.kafka.exporterGroupRegex | quote }}

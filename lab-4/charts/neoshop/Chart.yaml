@@ -1,0 +1,6 @@
+apiVersion: v2
+name: neoshop
+description: NeoShop, Лаба 4 — Kafka (Strimzi, KRaft), топик заказов, order-service, picker-service, Kafka UI
+type: application
+version: 0.1.0
+appVersion: "lab-4"
