@@ -1,0 +1,63 @@
+# Лаба 6 — три алерта по базе и репликации.
+# Пороги подобраны по замерам стенда: залив 20 000 записей через медленный канал
+# даёт горб лага около 8 МБ, который рассасывается за 10 с, — это норма под нагрузкой.
+
+groups:
+  - name: neoshop-postgres
+    rules:
+      # 1. Лаг реплики в байтах — «очередь» WAL, которую реплика ещё не применила.
+      # Меряем на primary: реплика не знает о WAL, который до неё не доехал.
+      # for: 2m — короткие горбы под нагрузкой не будят, держащийся лаг будит.
+      - alert: PostgresReplicationLagHigh
+        expr: pg_stat_replication_pg_wal_lsn_diff > 16 * 1024 * 1024
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Реплика {{ $labels.application_name }} отстаёт больше 16 МБ WAL дольше 2 минут"
+          description: >-
+            Отставание {{ $value | humanize1024 }}Б. С реплики читаются устаревшие товары и заказы,
+            а при падении primary всё это отставание будет потеряно.
+
+      # 2. Сколько узлов считают себя primary. Норма — ровно один.
+      # 0 — запись в магазин стоит (primary упал, промоушена нет); 2 — split brain.
+      # «or vector(0)»: если primary нет совсем, count() пустой и без этого алерт бы молчал.
+      - alert: PostgresPrimaryCountNotOne
+        expr: (count(pg_replication_is_replica == 0) or vector(0)) != 1
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Узлов в роли primary: {{ $value }} (должен быть 1)"
+          description: >-
+            0 — заказы не записываются, нужен failover. 2 и больше — split brain:
+            два узла принимают запись, данные расходятся.
+
+      # 3. Слот репликации — две стороны одной проблемы.
+      # Реплика не подключена: primary копит WAL ради неё, а алерт по лагу молчит —
+      # строки в pg_stat_replication больше нет.
+      - alert: PostgresReplicationSlotInactive
+        expr: pg_replication_slots_active == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Слот {{ $labels.slot_name }} на {{ $labels.node }} не используется дольше 5 минут"
+          description: >-
+            Реплика отключена, primary копит для неё WAL. Читать с неё нельзя (данные стоят на месте),
+            переключиться на неё при аварии — с потерей всего, что накопилось.
+
+      # Запас до max_slot_wal_keep_size меньше 20 %: скоро слот станет lost
+      # и реплику придётся клонировать заново через pg_basebackup.
+      - alert: PostgresReplicationSlotWalLimit
+        expr: >-
+          pg_replication_slots_safe_wal_size_bytes
+          < on(node) group_left 0.2 * pg_settings_max_slot_wal_keep_size_bytes
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Слот {{ $labels.slot_name }}: до лимита WAL осталось {{ $value | humanize1024 }}Б"
+          description: >-
+            Ещё немного — и primary пожертвует слотом (wal_status = lost), реплику придётся
+            пересоздавать. Без лимита на этом месте кончился бы диск primary.

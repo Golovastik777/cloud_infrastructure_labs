@@ -1,0 +1,26 @@
+global:
+  # Для лабы опрашиваем часто, чтобы графики реагировали на кнопки сразу.
+  # В проде обычно 15–30s: чаще — больше нагрузки и данных.
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+# Правила алертов: Prometheus вычисляет их каждые evaluation_interval.
+# Состояние — на http://localhost:9090/alerts. Доставки (Alertmanager) в этой лабе нет:
+# задание просит выбрать и обосновать метрики, а доставку мы уже собирали в Лабах 2 и 4.
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # По экспортёру на узел PostgreSQL. Метка node — имя узла, а не адрес экспортёра:
+  # на дашборде и в алертах нужно «какой узел», а не «какой контейнер-сборщик».
+  - job_name: postgres
+    static_configs:
+      - targets: ["pg-primary-exporter:9187"]
+        labels: { node: pg-primary }
+      - targets: ["pg-replica-exporter:9187"]
+        labels: { node: pg-replica }
+
+  # Свободное место на файловых системах, где лежат тома с данными PostgreSQL.
+  - job_name: disk
+    static_configs:
+      - targets: ["node-exporter:9100"]
