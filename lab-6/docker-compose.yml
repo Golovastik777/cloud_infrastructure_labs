@@ -1,0 +1,162 @@
+# Лаба 6 — репликация PostgreSQL: primary + реплика (streaming replication).
+# Пароли — в .env (не коммитится), образец — .env.example.
+name: neoshop-lab6
+
+x-postgres: &postgres
+  image: postgres:18.7
+  # Общие postgresql.conf и pg_hba.conf лежат вне каталога данных, в configs/postgres.
+  # Монтируется каталог, а не отдельные файлы: при замене файла редактором
+  # одиночный bind mount остаётся на старом файле, а каталог видит новый.
+  command: >-
+    postgres
+    -c config_file=/etc/postgresql/postgresql.conf
+    -c hba_file=/etc/postgresql/pg_hba.conf
+  restart: unless-stopped
+  healthcheck:
+    # По TCP, а не через сокет: во время init-скрипта временный сервер слушает
+    # только сокет, и узел не должен считаться готовым раньше времени.
+    # pg_isready не шлёт пароль — сервер просто видит, что клиент отключился.
+    test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "neoshop_app", "-d", "neoshop"]
+    interval: 2s
+    timeout: 2s
+    retries: 30
+
+x-exporter: &exporter
+  image: prometheuscommunity/postgres-exporter:v0.21.1
+  restart: unless-stopped
+
+services:
+  pg-primary:
+    <<: *postgres
+    container_name: pg-primary
+    hostname: pg-primary
+    environment:
+      POSTGRES_DB: neoshop
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задай в .env}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?задай в .env}
+      APP_PASSWORD: ${APP_PASSWORD:?задай в .env}
+      EXPORTER_PASSWORD: ${EXPORTER_PASSWORD:?задай в .env}
+    volumes:
+      - ./configs/postgres:/etc/postgresql:ro
+      - ./configs/postgres/init:/docker-entrypoint-initdb.d:ro
+      - pg-primary-data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  pg-replica:
+    <<: *postgres
+    container_name: pg-replica
+    hostname: pg-replica
+    entrypoint: ["/etc/postgresql/replica-entrypoint.sh"]
+    command: >-
+      postgres
+      -c config_file=/etc/postgresql/postgresql.conf
+      -c hba_file=/etc/postgresql/pg_hba.conf
+      -c cluster_name=replica1
+    environment:
+      PRIMARY_HOST: pg-primary
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?задай в .env}
+    volumes:
+      - ./configs/postgres:/etc/postgresql:ro
+      - pg-replica-data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5433:5432"
+    depends_on:
+      pg-primary:
+        condition: service_healthy
+
+  catalog-service:
+    build: ./catalog-service
+    image: neoshop-catalog:lab6
+    container_name: catalog-service
+    environment:
+      # Адреса узлов — из окружения: при failover меняем здесь, код не трогаем.
+      DB_PRIMARY_HOST: ${DB_PRIMARY_HOST:-pg-primary}
+      DB_REPLICA_HOST: ${DB_REPLICA_HOST:-pg-replica}
+      DB_NAME: neoshop
+      DB_USER: neoshop_app
+      DB_PASSWORD: ${APP_PASSWORD:?задай в .env}
+      LOAD_WORKERS: "4"
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+    # depends_on нет специально: сервис подключается на каждый запрос, а при
+    # failover его перезапускают с новым адресом, не поднимая упавший primary.
+
+  # --- Часть 6: мониторинг ---
+  # PostgreSQL сам не отдаёт метрики в формате Prometheus — по экспортёру на узел.
+  pg-primary-exporter:
+    <<: *exporter
+    container_name: pg-primary-exporter
+    environment:
+      DATA_SOURCE_URI: pg-primary:5432/postgres?sslmode=disable
+      DATA_SOURCE_USER: exporter
+      DATA_SOURCE_PASS: ${EXPORTER_PASSWORD:?задай в .env}
+
+  pg-replica-exporter:
+    <<: *exporter
+    container_name: pg-replica-exporter
+    environment:
+      DATA_SOURCE_URI: pg-replica:5432/postgres?sslmode=disable
+      DATA_SOURCE_USER: exporter
+      DATA_SOURCE_PASS: ${EXPORTER_PASSWORD:?задай в .env}
+
+  # Свободное место там, где лежат тома PostgreSQL. Тома подключены только на
+  # чтение и только ради statfs — node_exporter сам файлы базы не читает.
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    container_name: node-exporter
+    command:
+      - --collector.disable-defaults
+      - --collector.filesystem
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|etc)($$|/)
+    volumes:
+      - pg-primary-data:/pgdata/pg-primary:ro
+      - pg-replica-data:/pgdata/pg-replica:ro
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.15.0
+    container_name: prometheus
+    volumes:
+      - ./configs/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.2.3
+    container_name: grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?задай в .env}
+    volumes:
+      - ./configs/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./configs/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+
+  # Часть 3: медленный канал primary → реплика, чтобы отставание было видно глазом.
+  # Включается только явно:  docker compose --profile lag up -d replica-link
+  # Выключается:             docker compose stop replica-link   (правила tc снимаются)
+  replica-link:
+    build: ./slow-link
+    image: neoshop-slow-link:lab6
+    container_name: replica-link
+    profiles: ["lag"]
+    network_mode: "service:pg-primary"   # общая сеть с primary: режем его исходящий трафик
+    cap_add: [NET_ADMIN]                 # право менять очереди tc в этом пространстве
+    environment:
+      REPLICA_HOST: pg-replica
+      LINK_DELAY: ${LINK_DELAY:-50ms}    # задержка в одну сторону
+      LINK_RATE: ${LINK_RATE:-4mbit}     # полоса канала до реплики
+
+volumes:
+  pg-primary-data:
+  pg-replica-data:
+  prometheus-data:
+  grafana-data:
