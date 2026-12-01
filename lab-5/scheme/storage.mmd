@@ -1,0 +1,47 @@
+%% Лаба 5 — схема хранения данных NeoShop по зонам доступности.
+%% Сеть (подсети, ALB, NAT, S3 VPC Endpoint) — схема Лабы 1: lab1/scheme/vpc.png
+flowchart TB
+  user(["Покупатели"]) --> cdn["CDN + WAF<br/>Origin Access Control"]
+
+  subgraph region["Регион ru-central-1 · сервисы уровня региона, данные в ≥ 3 AZ"]
+    direction LR
+    s3s[("S3 neoshop-static · закрыт<br/>products/ — Intelligent-Tiering<br/>_next/static — удаление через 30 дней")]
+    efs[["EFS Regional · General Purpose<br/>кэш Next.js · NFSv4.1<br/>mount target в каждой AZ"]]
+    snap[("Снапшоты EBS<br/>ежедневно · 7 дневных + 4 недельных<br/>восстановление в любой AZ")]
+    s3b[("S3 neoshop-backups<br/>версионирование · Object Lock compliance 35 дн<br/>Standard → IA 30 → Flexible 90 → Deep Archive 180 → удаление 730")]
+  end
+
+  subgraph aza["AZ a"]
+    weba["Web · API · Workers<br/>EBS gp3"]
+    pga[("PostgreSQL primary<br/>EBS io2")]
+    osa[("OpenSearch data<br/>EBS gp3")]
+    rda[("Redis<br/>EBS gp3 · RDB/AOF")]
+    ka[("Kafka broker<br/>EBS st1")]
+  end
+
+  subgraph azb["AZ b"]
+    webb["Web · API · Workers<br/>EBS gp3"]
+    pgb[("PostgreSQL standby<br/>EBS io2")]
+    osb[("OpenSearch data<br/>EBS gp3")]
+    rdb[("Redis replica<br/>EBS gp3")]
+    kb[("Kafka broker<br/>EBS st1")]
+  end
+
+  subgraph azc["AZ c"]
+    webc["Web · API · Workers<br/>EBS gp3"]
+    pgc[("PostgreSQL read-replica<br/>EBS gp3")]
+    osc[("OpenSearch data<br/>EBS gp3")]
+    rdc[("Redis replica<br/>EBS gp3")]
+    kc[("Kafka broker<br/>EBS st1")]
+  end
+
+  cdn -->|"HTTPS, подписанные запросы"| s3s
+  weba & webb & webc -->|"NFS :2049"| efs
+  weba -->|"presigned URL: загрузка, превью"| s3s
+
+  pga -.->|"синхронный WAL"| pgb
+  pga -.->|"асинхронный WAL"| pgc
+  pga -->|"WAL-G: бэкапы + архив WAL"| s3b
+  pga & pgb -->|"снапшот тома"| snap
+
+  osa -->|"snapshot-репозиторий"| s3b
