@@ -1,0 +1,22 @@
+flowchart LR
+INET(["Интернет · покупатели"])
+WAF["WAF · L7<br/>на CDN перед ALB<br/>SQLi · XSS · боты · rate limit"]
+NACLP["NACL public · подсеть<br/>10.20.0–2.0/24 · stateless"]
+SGALB["SG-alb-public · инстанс<br/>443 только от CDN · stateful"]
+ALB["Внешний ALB · TLS 1.2/1.3"]
+NACLA["NACL private · подсеть<br/>10.20.16.0/20 · stateless"]
+SGAPI["SG-web / SG-api · инстанс<br/>3000 / 8080 только от SG-alb-public"]
+APP[["Приложение · Web / API"]]
+NACLD["NACL data · подсеть<br/>10.20.32–34.0/24 · stateless"]
+SGDB["SG-db · инстанс<br/>5432 только от SG-api"]
+DB[("PostgreSQL")]
+INET -->|"HTTPS"| WAF
+WAF --> NACLP
+NACLP --> SGALB
+SGALB --> ALB
+ALB --> NACLA
+NACLA --> SGAPI
+SGAPI --> APP
+APP -->|"TLS"| NACLD
+NACLD --> SGDB
+SGDB --> DB

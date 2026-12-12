@@ -1,0 +1,22 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "BackupPutGetFromServerSegmentOnly",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject",
+        "s3:GetObject"
+      ],
+      "Resource": "arn:aws:s3:::my-backup-bucket/*",
+      "Condition": {
+        "IpAddress": {
+          "aws:VpcSourceIp": "10.0.0.0/24"
+        },
+        "StringEquals": {
+          "aws:SourceVpce": "vpce-0a1b2c3d4e5f67890"
+        }
+      }
+    }
+  ]
+}

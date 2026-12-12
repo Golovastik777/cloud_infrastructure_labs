@@ -18,6 +18,7 @@
 | 4 | Kafka между оформлением заказа и складом: Strimzi (KRaft) на k3s через Helm, Kafka UI, мониторинг и алерты | [`lab-4/README.md`](lab-4/README.md), раздел «Лабораторная работа 4» в [`lab1/report.md`](lab1/report.md) |
 | 5 | Хранилища данных: Block, File, Object — EBS / EFS / S3, жизненный цикл и Object Lock, схема по зонам | раздел «Лабораторная работа 5» в [`lab1/report.md`](lab1/report.md), [`lab-5/scheme/storage.mmd`](lab-5/scheme/storage.mmd) |
 | 6 | Репликация PostgreSQL: primary + реплика в Docker Compose, replication lag, CAP, ручной failover, мониторинг и алерты | [`lab-6/README.md`](lab-6/README.md), раздел «Лабораторная работа 6» в [`lab1/report.md`](lab1/report.md) |
+| 7 | Безопасность: Shared Responsibility, IAM-политика сервисного аккаунта, Vault, KMS и envelope encryption, SG / NACL / WAF, аудит | раздел «Лабораторная работа 7» в [`lab1/report.md`](lab1/report.md), [`lab-7/scheme/`](lab-7/scheme/), [`lab-7/iam/backup-sa-policy.json`](lab-7/iam/backup-sa-policy.json) |
 
 ## Структура
 
@@ -50,12 +51,18 @@ cloud_infrastructure_labs/
 ├── lab-5/
 │   └── scheme/
 │       └── storage.mmd    # схема хранения данных по зонам (Mermaid)
-└── lab-6/
-    ├── README.md          # запуск, лаг, CAP, failover, дашборд и алерты
-    ├── docker-compose.yml # primary, реплика, сервис, медленный канал, мониторинг
-    ├── configs/           # PostgreSQL, Prometheus, Grafana
-    ├── catalog-service/   # подопытный сервис: запись в primary, чтение с реплики
-    ├── slow-link/         # tc netem: медленный канал до реплики
-    └── screenshots/
+├── lab-6/
+│   ├── README.md          # запуск, лаг, CAP, failover, дашборд и алерты
+│   ├── docker-compose.yml # primary, реплика, сервис, медленный канал, мониторинг
+│   ├── configs/           # PostgreSQL, Prometheus, Grafana
+│   ├── catalog-service/   # подопытный сервис: запись в primary, чтение с реплики
+│   ├── slow-link/         # tc netem: медленный канал до реплики
+│   └── screenshots/
+└── lab-7/
+    ├── scheme/
+    │   ├── shared-responsibility.mmd  # две ветки ответственности (Mermaid)
+    │   └── traffic.mmd                # WAF → NACL → SG → приложение (Mermaid)
+    └── iam/
+        └── backup-sa-policy.json      # политика сервисного аккаунта бэкапов
 ```
 
