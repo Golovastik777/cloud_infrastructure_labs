@@ -1,0 +1,90 @@
+# Лаба 8: Elasticsearch + Kibana + мониторинг (elasticsearch_exporter → Prometheus → Grafana).
+# Запуск: docker compose up -d --wait. Все порты открыты только на 127.0.0.1.
+name: neoshop-lab8
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0
+    environment:
+      cluster.name: neoshop-logs
+      node.name: es01
+      discovery.type: single-node        # один узел, без поиска соседей и выборов мастера
+      xpack.security.enabled: "false"    # осознанно для локального стенда: без логина, но только на 127.0.0.1
+      xpack.ml.enabled: "false"          # машинное обучение не нужно, экономим память
+      ES_JAVA_OPTS: -Xms1g -Xmx1g        # heap фиксированный: min = max, как рекомендует Elastic
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    ports:
+      - "127.0.0.1:9200:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.6.0
+    volumes:
+      - ./configs/kibana/kibana.yml:/usr/share/kibana/config/kibana.yml:ro   # телеметрия выключена, адрес ES
+    ports:
+      - "127.0.0.1:5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:5601/api/status | grep -q '\"level\":\"available\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 40
+      start_period: 60s
+    restart: unless-stopped
+
+  es-exporter:
+    image: quay.io/prometheuscommunity/elasticsearch-exporter:v1.11.0
+    command:
+      - --es.uri=http://elasticsearch:9200
+      - --collector.clustersettings     # пороги disk watermark из настроек кластера
+      - --es.indices                    # размер и число документов по индексам
+    ports:
+      - "127.0.0.1:9114:9114"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle          # перечитать правила: curl -X POST localhost:9090/-/reload
+    volumes:
+      - ./configs/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?задайте GRAFANA_ADMIN_PASSWORD в .env}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"     # смотреть дашборд можно без входа, только чтение
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/elasticsearch.json
+    volumes:
+      - ./configs/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./configs/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  es-data:
+  prometheus-data:
+  grafana-data:

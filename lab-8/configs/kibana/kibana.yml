@@ -1,0 +1,13 @@
+# Конфиг Kibana для Лабы 8. Начало — как в образе по умолчанию.
+server.host: "0.0.0.0"
+server.shutdownTimeout: "5s"
+server.publicBaseUrl: "http://localhost:5601"
+elasticsearch.hosts: ["http://elasticsearch:9200"]
+monitoring.ui.container.elasticsearch.enabled: true
+
+# Не отправлять статистику использования в Elastic и не давать включить её из интерфейса.
+telemetry.optIn: false
+telemetry.allowChangingOptInStatus: false
+
+# Пароли в Elasticsearch отключены осознанно (локальный стенд на 127.0.0.1), предупреждение не нужно.
+xpack.security.showInsecureClusterWarning: false

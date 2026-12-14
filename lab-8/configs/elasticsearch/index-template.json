@@ -1,0 +1,22 @@
+{
+  "index_patterns": ["neoshop-app-logs-*"],
+  "priority": 200,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "index.lifecycle.name": "neoshop-app-logs-policy",
+      "index.lifecycle.rollover_alias": "neoshop-app-logs"
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "timestamp": { "type": "date" },
+        "level":     { "type": "keyword" },
+        "service":   { "type": "keyword" },
+        "message":   { "type": "text" },
+        "trace_id":  { "type": "keyword" }
+      }
+    }
+  }
+}

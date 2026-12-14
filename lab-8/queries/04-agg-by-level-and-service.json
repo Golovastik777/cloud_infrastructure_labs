@@ -1,0 +1,11 @@
+{
+  "size": 0,
+  "aggs": {
+    "by_level": {
+      "terms": { "field": "level" },
+      "aggs": {
+        "by_service": { "terms": { "field": "service", "size": 3 } }
+      }
+    }
+  }
+}

@@ -1,0 +1,51 @@
+# Три метрики под алерты, выбранные в Лабе 8: статус кластера, unassigned shards, JVM heap.
+# Пороги и длительности — для боевого кластера логов NeoShop; обоснование — в README, часть 4.
+groups:
+  - name: elasticsearch
+    rules:
+      # 1. Статус кластера. red — часть primary-шардов не размещена: этих логов нет ни в поиске, ни для записи.
+      - alert: ElasticsearchClusterRed
+        expr: max by (cluster) (elasticsearch_cluster_health_status{color="red"}) == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Кластер {{ $labels.cluster }} в статусе RED"
+          description: "Часть primary-шардов не размещена: данные этих шардов недоступны, запись в них падает."
+
+      # yellow — данные доступны, но без реплик: потеря ещё одного узла может стоить данных.
+      - alert: ElasticsearchClusterYellow
+        expr: max by (cluster) (elasticsearch_cluster_health_status{color="yellow"}) == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Кластер {{ $labels.cluster }} в статусе YELLOW дольше 10 минут"
+          description: "Часть реплик не размещена, отказоустойчивость снижена. Короткий yellow при рестарте узла — норма, поэтому ждём 10 минут."
+
+      # 2. Unassigned shards. Сколько шардов кластер не может разместить и как долго.
+      - alert: ElasticsearchUnassignedShards
+        expr: max by (cluster) (elasticsearch_cluster_health_unassigned_shards) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} неразмещённых шардов в {{ $labels.cluster }} дольше 15 минут"
+          description: "Кластер не может разместить шарды сам: не хватает узлов, диск выше watermark или мешают правила размещения. Причину показывает GET _cluster/allocation/explain."
+
+      # 3. JVM heap. Берём минимум за 5 минут: это «дно пилы» после сборок мусора.
+      # Если даже после GC heap занят больше чем на 85%, сборщик не справляется — впереди долгие паузы и OutOfMemory.
+      - alert: ElasticsearchHeapHigh
+        expr: |
+          min_over_time(
+            (
+              sum by (cluster, name) (elasticsearch_jvm_memory_used_bytes{area="heap"})
+              / sum by (cluster, name) (elasticsearch_jvm_memory_max_bytes{area="heap"})
+            )[5m:30s]
+          ) > 0.85
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Heap узла {{ $labels.name }} не опускается ниже 85% уже 10 минут"
+          description: "Минимум заполнения heap за 5 минут — {{ $value | humanizePercentage }}. Узел скоро уйдёт в долгие паузы GC или упадёт с OutOfMemory."

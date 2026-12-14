@@ -1,0 +1,4 @@
+{
+  "query": { "match": { "message": "payment declined" } },
+  "_source": ["timestamp", "level", "service", "message"]
+}

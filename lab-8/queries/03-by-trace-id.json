@@ -1,0 +1,5 @@
+{
+  "query": { "term": { "trace_id": "e86c68cd3e6f54d4581da689384ef90a" } },
+  "sort": [{ "timestamp": "asc" }],
+  "_source": ["timestamp", "level", "service", "message"]
+}

@@ -19,6 +19,7 @@
 | 5 | Хранилища данных: Block, File, Object — EBS / EFS / S3, жизненный цикл и Object Lock, схема по зонам | раздел «Лабораторная работа 5» в [`lab1/report.md`](lab1/report.md), [`lab-5/scheme/storage.mmd`](lab-5/scheme/storage.mmd) |
 | 6 | Репликация PostgreSQL: primary + реплика в Docker Compose, replication lag, CAP, ручной failover, мониторинг и алерты | [`lab-6/README.md`](lab-6/README.md), раздел «Лабораторная работа 6» в [`lab1/report.md`](lab1/report.md) |
 | 7 | Безопасность: Shared Responsibility, IAM-политика сервисного аккаунта, Vault, KMS и envelope encryption, SG / NACL / WAF, аудит | раздел «Лабораторная работа 7» в [`lab1/report.md`](lab1/report.md), [`lab-7/scheme/`](lab-7/scheme/), [`lab-7/iam/backup-sa-policy.json`](lab-7/iam/backup-sa-policy.json) |
+| 8 | ELK для логов: Elasticsearch + Kibana, маппинг, поиск и агрегации, ILM + rollover через алиас, мониторинг через elasticsearch_exporter, Prometheus и Grafana с тремя алертами | [`lab-8/README.md`](lab-8/README.md), раздел «Лабораторная работа 8» в [`lab1/report.md`](lab1/report.md) |
 
 ## Структура
 
@@ -58,11 +59,19 @@ cloud_infrastructure_labs/
 │   ├── catalog-service/   # подопытный сервис: запись в primary, чтение с реплики
 │   ├── slow-link/         # tc netem: медленный канал до реплики
 │   └── screenshots/
-└── lab-7/
-    ├── scheme/
-    │   ├── shared-responsibility.mmd  # две ветки ответственности (Mermaid)
-    │   └── traffic.mmd                # WAF → NACL → SG → приложение (Mermaid)
-    └── iam/
-        └── backup-sa-policy.json      # политика сервисного аккаунта бэкапов
+├── lab-7/
+│   ├── scheme/
+│   │   ├── shared-responsibility.mmd  # две ветки ответственности (Mermaid)
+│   │   └── traffic.mmd                # WAF → NACL → SG → приложение (Mermaid)
+│   └── iam/
+│       └── backup-sa-policy.json      # политика сервисного аккаунта бэкапов
+└── lab-8/
+    ├── README.md          # запуск, статус кластера, поиск, ILM + rollover, мониторинг и алерты
+    ├── docker-compose.yml # Elasticsearch, Kibana, экспортер, Prometheus, Grafana
+    ├── configs/           # маппинг, ILM, шаблон индекса, kibana.yml, Prometheus, Grafana
+    ├── data/              # тестовые логи NeoShop
+    ├── queries/           # тела поисковых запросов и агрегации
+    ├── scripts/           # генерация и загрузка логов, ILM, налив в алиас
+    └── screenshots/
 ```
 
