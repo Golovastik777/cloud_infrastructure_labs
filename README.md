@@ -20,6 +20,7 @@
 | 6 | Репликация PostgreSQL: primary + реплика в Docker Compose, replication lag, CAP, ручной failover, мониторинг и алерты | [`lab-6/README.md`](lab-6/README.md), раздел «Лабораторная работа 6» в [`lab1/report.md`](lab1/report.md) |
 | 7 | Безопасность: Shared Responsibility, IAM-политика сервисного аккаунта, Vault, KMS и envelope encryption, SG / NACL / WAF, аудит | раздел «Лабораторная работа 7» в [`lab1/report.md`](lab1/report.md), [`lab-7/scheme/`](lab-7/scheme/), [`lab-7/iam/backup-sa-policy.json`](lab-7/iam/backup-sa-policy.json) |
 | 8 | ELK для логов: Elasticsearch + Kibana, маппинг, поиск и агрегации, ILM + rollover через алиас, мониторинг через elasticsearch_exporter, Prometheus и Grafana с тремя алертами | [`lab-8/README.md`](lab-8/README.md), раздел «Лабораторная работа 8» в [`lab1/report.md`](lab1/report.md) |
+| 9 | FinOps: модели цен On-Demand / CVoS / прерываемые, расчёт по прайсу Yandex Cloud, теги и бюджет в локальном эмуляторе, rightsizing, автомасштабирование, классы хранения | [`lab-9/README.md`](lab-9/README.md), раздел «Лабораторная работа 9» в [`lab1/report.md`](lab1/report.md) |
 
 ## Структура
 
@@ -65,13 +66,20 @@ cloud_infrastructure_labs/
 │   │   └── traffic.mmd                # WAF → NACL → SG → приложение (Mermaid)
 │   └── iam/
 │       └── backup-sa-policy.json      # политика сервисного аккаунта бэкапов
-└── lab-8/
-    ├── README.md          # запуск, статус кластера, поиск, ILM + rollover, мониторинг и алерты
-    ├── docker-compose.yml # Elasticsearch, Kibana, экспортер, Prometheus, Grafana
-    ├── configs/           # маппинг, ILM, шаблон индекса, kibana.yml, Prometheus, Grafana
-    ├── data/              # тестовые логи NeoShop
-    ├── queries/           # тела поисковых запросов и агрегации
-    ├── scripts/           # генерация и загрузка логов, ILM, налив в алиас
+├── lab-8/
+│   ├── README.md          # запуск, статус кластера, поиск, ILM + rollover, мониторинг и алерты
+│   ├── docker-compose.yml # Elasticsearch, Kibana, экспортер, Prometheus, Grafana
+│   ├── configs/           # маппинг, ILM, шаблон индекса, kibana.yml, Prometheus, Grafana
+│   ├── data/              # тестовые логи NeoShop
+│   ├── queries/           # тела поисковых запросов и агрегации
+│   ├── scripts/           # генерация и загрузка логов, ILM, налив в алиас
+│   └── screenshots/
+└── lab-9/
+    ├── README.md          # запуск расчёта и эмулятора
+    ├── docker-compose.yml # moto — локальный эмулятор AWS
+    ├── demo.sh            # демо-ВМ с тегами, бюджет, удаление
+    ├── data/              # цены из прайс-листа Yandex Cloud
+    ├── scripts/           # расчёт затрат и работа с эмулятором
     └── screenshots/
 ```
 

@@ -1,0 +1,23 @@
+{
+  "source": "https://yandex.cloud/ru/price-list",
+  "region": "Россия",
+  "currency": "RUB, с НДС",
+  "checked": "2026-12-15",
+  "platform": "Intel Ice Lake (standard-v3), 100% vCPU",
+  "compute_per_hour": {
+    "on_demand": {"vcpu": 1.24, "ram_gb": 0.33},
+    "cvos_6m": {"vcpu": 1.12, "ram_gb": 0.2988},
+    "cvos_1y": {"vcpu": 1.05, "ram_gb": 0.28},
+    "preemptible": {"vcpu": 0.34, "ram_gb": 0.083}
+  },
+  "disk_gb_hour": {
+    "network-hdd": 0.0048,
+    "network-ssd": 0.0199,
+    "network-ssd-io-m3": 0.0332
+  },
+  "object_storage_gb_hour": {
+    "standard": 0.0033,
+    "cold": 0.00176,
+    "ice": 0.00088
+  }
+}
