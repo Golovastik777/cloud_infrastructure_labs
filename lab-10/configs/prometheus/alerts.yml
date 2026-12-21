@@ -1,0 +1,43 @@
+# Три алерта по GitLab — выбор и обоснование в README лабы (часть 4).
+groups:
+  - name: neoshop-gitlab
+    rules:
+      # 1. GitLab недоступен: Prometheus не может забрать метрики ни у одной части GitLab.
+      - alert: GitLabDown
+        expr: up{job=~"gitlab-.*"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "GitLab не отвечает ({{ $labels.job }})"
+          description: "Команда не может пушить код и запускать пайплайны."
+
+      # 2. Больше 5% ответов — ошибки сервера. Условие на трафик (> 0,1 запроса/с),
+      #    чтобы одна ошибка ночью при двух запросах не будила дежурного.
+      - alert: GitLabHigh5xxRate
+        expr: |
+          sum(rate(http_requests_total{job="gitlab-web", status="5xx"}[5m]))
+            / sum(rate(http_requests_total{job="gitlab-web"}[5m])) > 0.05
+          and sum(rate(http_requests_total{job="gitlab-web"}[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GitLab: {{ $value | humanizePercentage }} ответов с ошибкой 5xx"
+          description: "Сломалось что-то внутри: база, Gitaly, диск. Смотреть журналы GitLab."
+
+      # 3. CI-задачи долго ждут раннер. Две ветки:
+      #    — время ожидания у забранных задач (95% дольше 2 минут) — раннеров мало;
+      #    — задачи висят в очереди, а их никто не забирает — раннеры отвалились.
+      #    Без второй ветки алерт молчал бы как раз в худшем случае: время ожидания
+      #    GitLab записывает, когда раннер забрал задачу, а если раннеров нет — не записывает.
+      - alert: GitLabCIJobsWaitTooLong
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(job_queue_duration_seconds_bucket[10m]))) > 120
+          or sum(ci_pending_builds) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CI-задачи ждут раннер дольше 2 минут"
+          description: "Не хватает раннеров или они не на связи: проверить статический и динамический."

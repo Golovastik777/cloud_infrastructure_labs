@@ -1,0 +1,210 @@
+# Лаба 10 — внутренний GitLab команды NeoShop.
+#
+# Снаружи (хост) открыты только порты nginx: 80 и 443. GitLab, Keycloak, Grafana
+# и Prometheus портов не публикуют — обойти рубеж и зайти к ним напрямую нельзя.
+# Пароли и секреты клиентов — в .env (создаёт scripts/init.sh, в git не попадает).
+name: neoshop-lab10
+
+services:
+  # --- Рубеж: TLS и правила доступа -------------------------------------------
+  nginx:
+    image: nginx:1.30.9
+    restart: unless-stopped
+    ports:
+      # Только на адресе виртуалки. Без адреса Colima пробросила бы порты на все
+      # интерфейсы Mac, и стенд открылся бы всей домашней сети в обход правил.
+      - "${LAB_IP:-192.168.64.4}:80:80"
+      - "${LAB_IP:-192.168.64.4}:443:443"
+    volumes:
+      - ./configs/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./configs/nginx/conf.d:/etc/nginx/conf.d:ro
+      # Только сертификат сервера: ключ центра сертификации контейнеру не нужен.
+      - ./certs/neoshop.crt:/etc/nginx/certs/neoshop.crt:ro
+      - ./certs/neoshop.key:/etc/nginx/certs/neoshop.key:ro
+    networks:
+      tools:
+        ipv4_address: 10.20.16.10
+        # Внутри сети имена сервисов ведут на nginx, как и снаружи. Поэтому GitLab
+        # обращается к Keycloak по тому же адресу, что и браузер: OIDC этого требует.
+        aliases:
+          - gitlab.neoshop.test
+          - registry.neoshop.test
+          - auth.neoshop.test
+          - grafana.neoshop.test
+      internet:
+        ipv4_address: 203.0.113.10
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8081/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # --- Единый вход ------------------------------------------------------------
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: dev-file                         # встроенная база: для учебного стенда хватает
+      KC_HOSTNAME: https://auth.neoshop.test  # адрес, который видит браузер
+      KC_HTTP_ENABLED: "true"                 # TLS снимает nginx, дальше обычный HTTP
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      JAVA_OPTS_KC_HEAP: "-Xms128m -Xmx384m"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?запусти scripts/init.sh}
+      # Подставляются в realm при импорте: секретов в самом файле realm нет.
+      GITLAB_OIDC_SECRET: ${GITLAB_OIDC_SECRET:?запусти scripts/init.sh}
+      GRAFANA_OIDC_SECRET: ${GRAFANA_OIDC_SECRET:?запусти scripts/init.sh}
+      SSO_USER_PASSWORD: ${SSO_USER_PASSWORD:?запусти scripts/init.sh}
+    volumes:
+      - ./configs/keycloak:/opt/keycloak/data/import:ro
+      # Том на каталог data, который есть в образе: так у него правильный владелец.
+      - keycloak-data:/opt/keycloak/data
+    networks: [tools]
+    healthcheck:
+      # В образе нет curl, поэтому проверка через bash. 9000 — служебный порт Keycloak.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # --- GitLab -----------------------------------------------------------------
+  gitlab:
+    image: gitlab/gitlab-ce:19.6.4-ce.0
+    restart: unless-stopped
+    hostname: gitlab
+    shm_size: 256m
+    environment:
+      GITLAB_OMNIBUS_CONFIG: "from_file('/etc/neoshop/gitlab.rb')"
+      GITLAB_ROOT_PASSWORD: ${GITLAB_ROOT_PASSWORD:?запусти scripts/init.sh}
+      GITLAB_OIDC_SECRET: ${GITLAB_OIDC_SECRET:?запусти scripts/init.sh}
+    volumes:
+      - ./configs/gitlab:/etc/neoshop:ro
+      # GitLab ходит в Keycloak по HTTPS, поэтому должен доверять нашему центру сертификации.
+      # Папка с копией и без :ro — GitLab сам меняет права на файлы в ней.
+      - ./certs/gitlab-trusted:/etc/gitlab/trusted-certs
+      - gitlab-config:/etc/gitlab
+      - gitlab-data:/var/opt/gitlab
+      - gitlab-logs:/var/log/gitlab
+    networks:
+      tools:
+        ipv4_address: 10.20.16.20
+    healthcheck:
+      # Своя проверка: встроенная отвечает «healthy», пока GitLab ещё устанавливается.
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1/-/readiness"]
+      interval: 15s
+      timeout: 10s
+      start_period: 10m
+      retries: 10
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  # --- Мониторинг -------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=3d
+    volumes:
+      - ./configs/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    networks:
+      tools:
+        ipv4_address: 10.20.16.30   # этот адрес разрешён в monitoring_whitelist GitLab
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    restart: unless-stopped
+    environment:
+      GF_SERVER_ROOT_URL: https://grafana.neoshop.test
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?запусти scripts/init.sh}
+      GF_USERS_DEFAULT_LANGUAGE: ru-RU
+      # Вход через Keycloak (OIDC)
+      GF_AUTH_GENERIC_OAUTH_ENABLED: "true"
+      GF_AUTH_GENERIC_OAUTH_NAME: Keycloak
+      GF_AUTH_GENERIC_OAUTH_ALLOW_SIGN_UP: "true"
+      GF_AUTH_GENERIC_OAUTH_CLIENT_ID: grafana
+      GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET: ${GRAFANA_OIDC_SECRET:?запусти scripts/init.sh}
+      GF_AUTH_GENERIC_OAUTH_SCOPES: openid email profile
+      GF_AUTH_GENERIC_OAUTH_USE_PKCE: "true"
+      GF_AUTH_GENERIC_OAUTH_AUTH_URL: https://auth.neoshop.test/realms/neoshop/protocol/openid-connect/auth
+      GF_AUTH_GENERIC_OAUTH_TOKEN_URL: https://auth.neoshop.test/realms/neoshop/protocol/openid-connect/token
+      GF_AUTH_GENERIC_OAUTH_API_URL: https://auth.neoshop.test/realms/neoshop/protocol/openid-connect/userinfo
+      GF_AUTH_GENERIC_OAUTH_LOGIN_ATTRIBUTE_PATH: preferred_username
+      GF_AUTH_GENERIC_OAUTH_NAME_ATTRIBUTE_PATH: name
+      GF_AUTH_GENERIC_OAUTH_EMAIL_ATTRIBUTE_PATH: email
+      # Роль в Grafana назначает Keycloak: у кого роль devops, тот может править дашборды.
+      GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH: "contains(roles[*], 'devops') && 'Editor' || 'Viewer'"
+      GF_AUTH_GENERIC_OAUTH_TLS_CLIENT_CA: /etc/grafana/neoshop-ca.crt
+    volumes:
+      - ./certs/ca.crt:/etc/grafana/neoshop-ca.crt:ro
+      - ./configs/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./configs/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks: [tools]
+
+  # --- Статический раннер --------------------------------------------------------
+  # Запущен всегда. Docker-сокет есть только у самого раннера, в задачи не передаётся.
+  runner-static:
+    image: gitlab/gitlab-runner:alpine-v19.6.2
+    profiles: [runners]
+    restart: unless-stopped
+    volumes:
+      - ./.secrets/runner-static:/etc/gitlab-runner
+      - ./certs/ca.crt:/etc/gitlab-runner/neoshop-ca.crt:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [tools]
+
+  # --- Настройка GitLab через API (разовый запуск) --------------------------------
+  # Работает по внутренней сети: адреса настроек GitLab через рубеж ему закрыты.
+  setup:
+    image: python:3.12.14-slim
+    profiles: [setup]
+    working_dir: /lab
+    entrypoint: ["python", "/lab/scripts/setup_gitlab.py"]
+    volumes:
+      - ./scripts:/lab/scripts:ro
+      - ./service:/lab/service:ro
+      - ./.secrets:/lab/.secrets
+    networks: [tools]
+
+  # --- «Чужой» клиент для проверки правил nginx ---------------------------------
+  # Стоит в отдельной сети: nginx видит его адрес 203.0.113.50, как видел бы адрес
+  # из интернета. Запускается только по требованию (scripts/check-access.sh).
+  outsider:
+    image: curlimages/curl:8.24.0
+    profiles: [check]
+    volumes:
+      - ./certs/ca.crt:/ca.crt:ro
+    networks:
+      internet:
+        ipv4_address: 203.0.113.50
+    extra_hosts:
+      - "gitlab.neoshop.test:203.0.113.10"
+      - "registry.neoshop.test:203.0.113.10"
+      - "auth.neoshop.test:203.0.113.10"
+
+networks:
+  # Внутренние инструменты: кусок private-подсети зоны a из Лабы 1 (10.20.16.0/22).
+  tools:
+    ipam:
+      config:
+        - subnet: 10.20.16.0/24
+  # Имитация интернета: 203.0.113.0/24 — диапазон для документации, настоящих адресов в нём нет.
+  internet:
+    internal: true
+    ipam:
+      config:
+        - subnet: 203.0.113.0/24
+
+volumes:
+  keycloak-data:
+  gitlab-config:
+  gitlab-data:
+  gitlab-logs:
+  prometheus-data:
+  grafana-data:

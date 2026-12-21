@@ -1,0 +1,15 @@
+# scripts/check-sso.sh, 21.12.2026 18:46
+GitLab:
+  302 POST gitlab.neoshop.test/users/auth/openid_connect
+  200 GET  auth.neoshop.test/realms/neoshop/protocol/openid-connect/auth  [client_id, code_challenge, code_challenge_method, nonce, redirect_uri, response_type, scope, state]
+  — форма входа Keycloak, отправляю логин и пароль —
+  302 POST auth.neoshop.test/realms/neoshop/login-actions/authenticate  [client_data, client_id, execution, session_code, tab_id]
+  302 GET  gitlab.neoshop.test/users/auth/openid_connect/callback  [code, iss, session_state, state]
+  200 GET  gitlab.neoshop.test/
+  => вошёл как anna | пароль спрошен: да
+Grafana (то же окно браузера):
+  302 GET  grafana.neoshop.test/login/generic_oauth
+  302 GET  auth.neoshop.test/realms/neoshop/protocol/openid-connect/auth  [client_id, code_challenge, code_challenge_method, redirect_uri, response_type, scope, state]
+  302 GET  grafana.neoshop.test/login/generic_oauth  [code, iss, session_state, state]
+  200 GET  grafana.neoshop.test/
+  => вошёл как anna | роль: Editor | пароль спрошен: нет

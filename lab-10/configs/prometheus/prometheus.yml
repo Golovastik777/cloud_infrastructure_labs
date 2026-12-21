@@ -1,0 +1,23 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  # Веб-часть GitLab: запросы, время ответа, Puma, память
+  - job_name: gitlab-web
+    metrics_path: /-/metrics
+    static_configs:
+      - targets: ["gitlab:80"]
+
+  # Фоновые задачи: очереди и ошибки Sidekiq
+  - job_name: gitlab-sidekiq
+    static_configs:
+      - targets: ["gitlab:8082"]
+
+  # Состояние базы и очередь CI: gitlab-exporter
+  - job_name: gitlab-exporter
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["gitlab:9168"]
+
+rule_files:
+  - /etc/prometheus/alerts.yml

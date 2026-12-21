@@ -1,0 +1,75 @@
+{
+  "realm": "neoshop",
+  "displayName": "NeoShop — вход для сотрудников",
+  "enabled": true,
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["ru", "en"],
+  "defaultLocale": "ru",
+  "sslRequired": "external",
+  "roles": {
+    "realm": [
+      { "name": "devops", "description": "Инженеры платформы: в Grafana получают роль Editor" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "gitlab",
+      "name": "GitLab",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${GITLAB_OIDC_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["https://gitlab.neoshop.test/users/auth/openid_connect/callback"],
+      "webOrigins": ["https://gitlab.neoshop.test"],
+      "attributes": { "pkce.code.challenge.method": "S256" }
+    },
+    {
+      "clientId": "grafana",
+      "name": "Grafana",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${GRAFANA_OIDC_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["https://grafana.neoshop.test/login/generic_oauth"],
+      "webOrigins": ["https://grafana.neoshop.test"],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "protocolMappers": [
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "anna",
+      "firstName": "Анна",
+      "lastName": "Тестова",
+      "email": "anna@neoshop.test",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": ["default-roles-neoshop", "devops"],
+      "credentials": [{ "type": "password", "value": "${SSO_USER_PASSWORD}", "temporary": false }]
+    }
+  ]
+}

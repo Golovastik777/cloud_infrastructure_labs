@@ -1,0 +1,18 @@
+# Статический раннер: один постоянно запущенный процесс, задачи — в контейнерах Docker.
+# Токен подставляет scripts/runners-up.sh, готовый файл лежит в .secrets/ (не в git).
+concurrent = 2        # столько задач одновременно, остальные ждут в очереди
+check_interval = 3
+
+[[runners]]
+  name = "neoshop-static"
+  url = "https://gitlab.neoshop.test"
+  token = "__TOKEN__"
+  executor = "docker"
+  tls-ca-file = "/etc/gitlab-runner/neoshop-ca.crt"
+  [runners.docker]
+    image = "python:3.12.14-slim"
+    privileged = false
+    pull_policy = ["if-not-present"]
+    # Контейнеры задач попадают в сеть инструментов и видят GitLab по имени.
+    network_mode = "neoshop-lab10_tools"
+    volumes = ["/cache"]

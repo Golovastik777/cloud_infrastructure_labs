@@ -1,0 +1,62 @@
+# Динамические раннеры: Helm-чарт gitlab/gitlab-runner 0.95.2.
+# Постоянно живёт только маленький под-диспетчер. На каждую задачу он создаёт
+# отдельный под, а после задачи удаляет его.
+gitlabUrl: https://gitlab.neoshop.test
+concurrent: 4
+checkInterval: 3
+certsSecretName: neoshop-ca          # доверие к нашему центру сертификации
+
+# Имя GitLab ведёт на nginx: адрес узла, порты 80/443 опубликованы на нём.
+hostAliases:
+  - ip: "192.168.64.4"
+    hostnames: [gitlab.neoshop.test, registry.neoshop.test]
+
+rbac:
+  create: true
+serviceAccount:
+  create: true
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 128Mi }
+
+runners:
+  secret: gitlab-runner-token        # токен раннера, создаёт scripts/runners-up.sh
+  config: |
+    [[runners]]
+      name = "neoshop-dynamic"
+      executor = "kubernetes"
+      # Наш центр сертификации — в доверенные для всех контейнеров задачи, включая docker:dind.
+      # Docker ходит и в registry, и за токеном в GitLab: доверять нужно обоим.
+      environment = ["SSL_CERT_DIR=/etc/neoshop-ca"]
+      [runners.kubernetes]
+        namespace = "gitlab-runner"
+        image = "docker:29-cli"
+        pull_policy = ["if-not-present"]
+        privileged = true            # нужно Docker внутри пода (docker:dind)
+        poll_timeout = 300
+        cpu_request = "100m"
+        memory_request = "128Mi"
+        memory_limit = "512Mi"
+        service_cpu_request = "200m"
+        service_memory_request = "256Mi"
+        service_memory_limit = "768Mi"
+        helper_memory_limit = "256Mi"
+        # Без этого раннер берёт служебный образ для x86_64, а узел на ARM (Mac M-серии).
+        [runners.kubernetes.node_selector]
+          "kubernetes.io/arch" = "arm64"
+          "kubernetes.io/os" = "linux"
+        [[runners.kubernetes.host_aliases]]
+          ip = "192.168.64.4"
+          hostnames = ["gitlab.neoshop.test", "registry.neoshop.test"]
+        # Сертификаты между docker:dind и docker:cli одного пода.
+        [[runners.kubernetes.volumes.empty_dir]]
+          name = "docker-certs"
+          mount_path = "/certs/client"
+          medium = "Memory"
+        [[runners.kubernetes.volumes.secret]]
+          name = "neoshop-ca"
+          mount_path = "/etc/neoshop-ca"
+          read_only = true
+          [runners.kubernetes.volumes.secret.items]
+            "ca.crt" = "ca.crt"

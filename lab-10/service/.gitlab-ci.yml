@@ -1,0 +1,71 @@
+# Пайплайн NeoShop API.
+#
+# Распределение по раннерам (обоснование — в README лабы):
+#   проверки и тесты → статический: короткие, важен быстрый старт и общий кэш pip;
+#   сборка образа    → динамический: нужен свой Docker с повышенными правами,
+#                      безопаснее в отдельном поде, который после задачи исчезает.
+# Раннер задан переменной: для сравнения тот же пайплайн можно запустить наоборот.
+
+stages: [check, test, build]
+
+variables:
+  TEST_RUNNER: neoshop-static
+  BUILD_RUNNER: neoshop-dynamic
+
+.python:
+  image: python:3.12.14-slim
+  tags: [$TEST_RUNNER]
+  variables:
+    PIP_CACHE_DIR: $CI_PROJECT_DIR/.cache/pip
+    PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    PIP_ROOT_USER_ACTION: ignore
+  cache:
+    key:
+      files: [requirements.txt, requirements-dev.txt]
+    paths: [.cache/pip]
+
+lint:
+  extends: .python
+  stage: check
+  script:
+    - pip install -q $(grep ruff requirements-dev.txt)
+    - ruff check .
+
+# Три набора идут параллельно, если у раннера хватает мест.
+test:
+  extends: .python
+  stage: test
+  parallel:
+    matrix:
+      - SUITE: [catalog, orders, observability]
+  script:
+    - pip install -q -r requirements.txt -r requirements-dev.txt
+    - pytest -q tests/test_$SUITE.py --junitxml=report.xml
+  artifacts:
+    when: always
+    reports:
+      junit: report.xml
+
+build:
+  stage: build
+  image: docker:29-cli
+  tags: [$BUILD_RUNNER]
+  services:
+    - docker:29-dind
+  variables:
+    # Docker внутри пода: свой демон, сертификаты общие через том /certs/client.
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: /certs/client
+    IMAGE: $CI_REGISTRY_IMAGE/api
+  before_script:
+    - until docker info >/dev/null 2>&1; do sleep 1; done
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    # Под каждый раз чистый, поэтому кэш слоёв лежит в registry.
+    - >
+      docker buildx build --push
+      --cache-from type=registry,ref=$IMAGE:cache
+      --cache-to type=registry,ref=$IMAGE:cache,mode=max
+      -t $IMAGE:$CI_COMMIT_SHORT_SHA -t $IMAGE:$CI_COMMIT_REF_SLUG .

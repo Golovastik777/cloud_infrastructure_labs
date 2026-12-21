@@ -21,6 +21,7 @@
 | 7 | Безопасность: Shared Responsibility, IAM-политика сервисного аккаунта, Vault, KMS и envelope encryption, SG / NACL / WAF, аудит | раздел «Лабораторная работа 7» в [`lab1/report.md`](lab1/report.md), [`lab-7/scheme/`](lab-7/scheme/), [`lab-7/iam/backup-sa-policy.json`](lab-7/iam/backup-sa-policy.json) |
 | 8 | ELK для логов: Elasticsearch + Kibana, маппинг, поиск и агрегации, ILM + rollover через алиас, мониторинг через elasticsearch_exporter, Prometheus и Grafana с тремя алертами | [`lab-8/README.md`](lab-8/README.md), раздел «Лабораторная работа 8» в [`lab1/report.md`](lab1/report.md) |
 | 9 | FinOps: модели цен On-Demand / CVoS / прерываемые, расчёт по прайсу Yandex Cloud, теги и бюджет в локальном эмуляторе, rightsizing, автомасштабирование, классы хранения | [`lab-9/README.md`](lab-9/README.md), раздел «Лабораторная работа 9» в [`lab1/report.md`](lab1/report.md) |
+| 10 | Внутренний GitLab: единый вход в GitLab и Grafana через Keycloak (OIDC), nginx-рубеж с TLS и правилами доступа, статический и динамический (Kubernetes) раннеры под нагрузкой, мониторинг GitLab и три алерта | [`lab-10/README.md`](lab-10/README.md), раздел «Лабораторная работа 10» в [`lab1/report.md`](lab1/report.md) |
 
 ## Структура
 
@@ -74,12 +75,20 @@ cloud_infrastructure_labs/
 │   ├── queries/           # тела поисковых запросов и агрегации
 │   ├── scripts/           # генерация и загрузка логов, ILM, налив в алиас
 │   └── screenshots/
-└── lab-9/
-    ├── README.md          # запуск расчёта и эмулятора
-    ├── docker-compose.yml # moto — локальный эмулятор AWS
-    ├── demo.sh            # демо-ВМ с тегами, бюджет, удаление
-    ├── data/              # цены из прайс-листа Yandex Cloud
-    ├── scripts/           # расчёт затрат и работа с эмулятором
+├── lab-9/
+│   ├── README.md          # запуск расчёта и эмулятора
+│   ├── docker-compose.yml # moto — локальный эмулятор AWS
+│   ├── demo.sh            # демо-ВМ с тегами, бюджет, удаление
+│   ├── data/              # цены из прайс-листа Yandex Cloud
+│   ├── scripts/           # расчёт затрат и работа с эмулятором
+│   └── screenshots/
+└── lab-10/
+    ├── README.md          # запуск, единый вход, nginx, раннеры, мониторинг
+    ├── docker-compose.yml # GitLab, Keycloak, nginx, Prometheus, Grafana, статический раннер
+    ├── configs/           # nginx, gitlab.rb, realm Keycloak, раннеры, Prometheus, Grafana
+    ├── service/           # API NeoShop из Лабы 2, тесты, Dockerfile, .gitlab-ci.yml
+    ├── scripts/           # запуск, настройка GitLab, проверки, нагрузка
+    ├── results/           # вывод проверок и опытов с раннерами
     └── screenshots/
 ```
 

@@ -1,0 +1,18 @@
+# scripts/check-access.sh, 21.12.2026 18:46
+админ     снаружи адрес
+200            200            https://gitlab.neoshop.test/users/sign_in
+401            401            https://gitlab.neoshop.test/api/v4/version
+200            200            https://auth.neoshop.test/realms/neoshop/.well-known/openid-configuration
+404            403            https://gitlab.neoshop.test/admin
+401            403            https://gitlab.neoshop.test/api/v4/application/settings
+302            403            https://auth.neoshop.test/admin/
+401            403            https://registry.neoshop.test/v2/
+403            403            https://gitlab.neoshop.test/-/metrics
+403            403            https://gitlab.neoshop.test/-/readiness
+
+Обход правила для /admin:
+404            403            https://gitlab.neoshop.test//admin
+302            403            https://gitlab.neoshop.test/%61dmin
+404            403            https://gitlab.neoshop.test/admin.json
+400            403            https://gitlab.neoshop.test/users/../admin
+302            403            https://gitlab.neoshop.test/admin/users
