@@ -1,0 +1,46 @@
+flowchart TB
+  user(["Покупатель"]) --> dns["DNS, 2 сервера вне регионов · проверка каждые 5 с · TTL 30 с<br/>① автоматически меняет регион"]
+  dns -->|"www и api"| alba
+  dns -->|"www всегда, api при отказе A"| albb
+
+  subgraph A["Регион A, основной · 10.20.0.0/16"]
+    alba["ALB в каждой зоне<br/>② исключает мёртвый экземпляр или зону"]
+    subgraph Aa["Зона a"]
+      appa1["Web · API · etcd"]
+      pga1[("PostgreSQL<br/>primary")]
+    end
+    subgraph Ab["Зона b"]
+      appa2["Web · API · etcd"]
+      pga2[("PostgreSQL<br/>sync standby")]
+    end
+    subgraph Ac["Зона c"]
+      appa3["Web · API · etcd"]
+      pga3[("PostgreSQL<br/>read-replica")]
+    end
+  end
+
+  subgraph B["Регион B, резервный · 10.21.0.0/16"]
+    albb["ALB в каждой зоне"]
+    subgraph Ba["Зона a"]
+      appb1["Web · API (минимум)"]
+      pgb1[("PostgreSQL<br/>async реплика")]
+    end
+    subgraph Bb["Зона b"]
+      appb2["Web · API (минимум)"]
+      pgb2[("PostgreSQL<br/>вторая реплика")]
+    end
+    s3[("Бакет бэкапов<br/>Object Lock 35 дней")]
+  end
+
+  alba --> appa1 & appa2 & appa3
+  appa1 & appa2 & appa3 --> pga1
+  pga1 ==>|"синхронно<br/>③ Patroni меняет primary"| pga2
+  pga1 -.->|"асинхронно"| pga3
+  albb --> appb1 & appb2
+  appb1 & appb2 --> pgb1
+  pga1 -.->|"асинхронно<br/>④ промоушен решает дежурный"| pgb1
+  pgb1 -.->|"каскад"| pgb2
+  pga1 -->|"бэкапы + WAL"| s3
+
+  classDef sw fill:#fff3cd,stroke:#b8860b,color:#222
+  class dns,alba sw

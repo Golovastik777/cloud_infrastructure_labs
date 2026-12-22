@@ -1,0 +1,50 @@
+# Patroni в основном регионе. Имена, адреса и пароли приходят из окружения (PATRONI_*).
+scope: neoshop
+
+bootstrap:
+  dcs:
+    # Ключ лидера в etcd живёт ttl секунд. Primary умер — ключ истёк — реплика заняла место.
+    # Меньше нельзя: ttl >= loop_wait + 2 * retry_timeout.
+    ttl: 30
+    loop_wait: 10
+    retry_timeout: 10
+    maximum_lag_on_failover: 1048576
+    # Заказ подтверждается, только когда он записан в двух зонах. Лидером может
+    # стать только синхронная реплика, поэтому отказ зоны не теряет заказы.
+    synchronous_mode: true
+    # Слот для реплики в регионе B. Patroni держит его на обоих узлах,
+    # поэтому после переключения внутри региона реплика B продолжает с того же места.
+    slots:
+      region_b:
+        type: physical
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        wal_level: replica
+        hot_standby: "on"
+        max_wal_senders: 10
+        max_replication_slots: 10
+        max_slot_wal_keep_size: 512MB
+        wal_keep_size: 64MB
+        shared_buffers: 32MB
+        archive_mode: "on"
+        archive_command: pgbackrest --stanza=neoshop archive-push %p
+        # Неполный сегмент WAL уходит в архив не реже раза в минуту:
+        # это и есть RPO бэкапа при потере обоих регионов.
+        archive_timeout: 60s
+  initdb:
+    - encoding: UTF8
+    - locale: C.UTF-8
+    - data-checksums
+  post_bootstrap: /usr/local/bin/post-bootstrap.sh
+
+postgresql:
+  use_unix_socket: true
+  parameters:
+    unix_socket_directories: /var/run/postgresql
+  pg_hba:
+    - local all postgres peer
+    - host replication replicator samenet scram-sha-256
+    - host all rewind samenet scram-sha-256
+    - host neoshop neoshop_app samenet scram-sha-256

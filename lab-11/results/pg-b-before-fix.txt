@@ -1,0 +1,13 @@
+--- pg-b, первый прогон: зона a отключена в 10:24:32, включена в 10:25:40
+pg-b-1  | 2026-12-22 10:24:32.979 GMT [168] FATAL:  could not receive data from WAL stream: server closed the connection unexpectedly
+pg-b-1  | 2026-12-22 10:24:32.996 GMT [35] LOG:  invalid record length at 0/B00C098: expected at least 24, got 0
+pg-b-1  | 2026-12-22 10:24:33.004 GMT [204] FATAL:  streaming replication receiver "pg-b" could not connect to the primary server: connection to server at "10.20.32.10", port 5432 failed: Connection refused
+pg-b-1  | 2026-12-22 10:24:33.010 GMT [35] LOG:  waiting for WAL to become available at 0/B00C0B0
+pg-b-1  | 2026-12-22 10:25:46.372 GMT [214] LOG:  fetching timeline history file for timeline 3 from primary server
+pg-b-1  | 2026-12-22 10:25:46.376 GMT [214] LOG:  started streaming WAL from primary at 0/B000000 on timeline 2
+--- pg-b после перезапуска
+2026-12-22 10:27:04.299 GMT [15] LOG:  restored log file "00000003.history" from archive
+2026-12-22 10:27:04.305 GMT [15] LOG:  restored log file "00000003.history" from archive
+2026-12-22 10:27:04.314 GMT [15] LOG:  restored log file "00000003000000000000000B" from archive
+2026-12-22 10:27:04.329 GMT [15] LOG:  invalid xl_info in checkpoint record
+2026-12-22 10:27:04.329 GMT [15] PANIC:  could not locate a valid checkpoint record at 0/B00C098

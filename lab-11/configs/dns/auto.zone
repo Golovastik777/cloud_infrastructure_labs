@@ -1,0 +1,12 @@
+$ORIGIN neoshop.test.
+$TTL 30
+; Обычный режим: регионы выбирает проверка здоровья.
+@    IN SOA ns1 hostmaster 1 3600 600 86400 30
+@    IN NS  ns1
+@    IN NS  ns2
+ns1  IN A   10.21.250.1
+ns2  IN A   10.21.250.2
+; Фронтенд active-active: в ответе все живые входы обоих регионов.
+www  IN LUA A "ifurlup('http://www.neoshop.test/healthz', {{'10.20.0.10','10.20.1.10','10.21.0.10'}}, {selector='all', timeout=2, minimumFailures=2})"
+; API warm standby: регион B отдаётся, только если в регионе A не жив ни один вход.
+api  IN LUA A "ifurlup('http://api.neoshop.test/healthz/ready', {{'10.20.0.10','10.20.1.10'},{'10.21.0.10'}}, {selector='all', timeout=2, minimumFailures=2})"

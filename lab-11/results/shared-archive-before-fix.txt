@@ -1,0 +1,12 @@
+До исправления: оба региона писали WAL в один каталог архива.
+После аварии каждый primary независимо выбрал одну и ту же ветку истории 6:
+== pg-a2
+ветка истории (timeline) 00000006
+2026-12-22 10:28:36.758 UTC [2177] LOG:  selected new timeline ID: 5
+2026-12-22 10:28:36.781 UTC [2177] LOG:  archive recovery complete
+2026-12-22 10:31:06.652 UTC [52] LOG:  selected new timeline ID: 6
+2026-12-22 10:31:06.663 UTC [52] LOG:  archive recovery complete
+== pg-b
+ветка истории (timeline) 00000006
+2026-12-22 10:30:22.787 GMT [15] LOG:  selected new timeline ID: 6
+2026-12-22 10:30:22.802 GMT [15] LOG:  archive recovery complete

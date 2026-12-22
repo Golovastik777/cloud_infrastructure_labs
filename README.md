@@ -22,6 +22,7 @@
 | 8 | ELK для логов: Elasticsearch + Kibana, маппинг, поиск и агрегации, ILM + rollover через алиас, мониторинг через elasticsearch_exporter, Prometheus и Grafana с тремя алертами | [`lab-8/README.md`](lab-8/README.md), раздел «Лабораторная работа 8» в [`lab1/report.md`](lab1/report.md) |
 | 9 | FinOps: модели цен On-Demand / CVoS / прерываемые, расчёт по прайсу Yandex Cloud, теги и бюджет в локальном эмуляторе, rightsizing, автомасштабирование, классы хранения | [`lab-9/README.md`](lab-9/README.md), раздел «Лабораторная работа 9» в [`lab1/report.md`](lab1/report.md) |
 | 10 | Внутренний GitLab: единый вход в GitLab и Grafana через Keycloak (OIDC), nginx-рубеж с TLS и правилами доступа, статический и динамический (Kubernetes) раннеры под нагрузкой, мониторинг GitLab и три алерта | [`lab-10/README.md`](lab-10/README.md), раздел «Лабораторная работа 10» в [`lab1/report.md`](lab1/report.md) |
+| 11 | Disaster Recovery: RPO/RTO/SLO, два региона с автоматическим переключением DNS, PostgreSQL с синхронной и асинхронной репликами, бэкапы с проверкой восстановления, runbook, хаос-эксперименты | [`lab-11/README.md`](lab-11/README.md), раздел [«Лабораторная работа 11»](lab1/report.md#лабораторная-работа-11--disaster-recovery-neoshop-два-региона-и-хаос-эксперименты) в `lab1/report.md` |
 
 ## Структура
 
@@ -83,13 +84,23 @@ cloud_infrastructure_labs/
 │   ├── data/              # цены из прайс-листа Yandex Cloud
 │   ├── scripts/           # расчёт затрат и работа с эмулятором
 │   └── screenshots/
-└── lab-10/
-    ├── README.md          # запуск, единый вход, nginx, раннеры, мониторинг
-    ├── docker-compose.yml # GitLab, Keycloak, nginx, Prometheus, Grafana, статический раннер
-    ├── configs/           # nginx, gitlab.rb, realm Keycloak, раннеры, Prometheus, Grafana
-    ├── service/           # API NeoShop из Лабы 2, тесты, Dockerfile, .gitlab-ci.yml
-    ├── scripts/           # запуск, настройка GitLab, проверки, нагрузка
-    ├── results/           # вывод проверок и опытов с раннерами
-    └── screenshots/
+├── lab-10/
+│   ├── README.md          # запуск, единый вход, nginx, раннеры, мониторинг
+│   ├── docker-compose.yml # GitLab, Keycloak, nginx, Prometheus, Grafana, статический раннер
+│   ├── configs/           # nginx, gitlab.rb, realm Keycloak, раннеры, Prometheus, Grafana
+│   ├── service/           # API NeoShop из Лабы 2, тесты, Dockerfile, .gitlab-ci.yml
+│   ├── scripts/           # запуск, настройка GitLab, проверки, нагрузка
+│   ├── results/           # вывод проверок и опытов с раннерами
+│   └── screenshots/
+└── lab-11/
+    ├── README.md          # стенд двух регионов, запуск, результаты экспериментов
+    ├── docker-compose.yml # два региона: балансировщики, фронтенд, API, PostgreSQL, etcd, DNS
+    ├── configs/           # DNS с проверками здоровья, HAProxy, pgBackRest
+    ├── postgres/          # образ PostgreSQL: Patroni, реплика региона B, бэкапы
+    ├── service/           # фронтенд, API и «покупатель», который измеряет простой
+    ├── scripts/           # запуск, хаос-эксперименты, переключение региона, проверка бэкапа
+    ├── results/           # вывод экспериментов
+    └── scheme/
+        └── dr-architecture.mmd  # два региона, зоны, реплики, точки переключения (Mermaid)
 ```
 

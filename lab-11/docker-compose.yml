@@ -1,0 +1,222 @@
+# Лаба 11 — аварийное восстановление NeoShop: два региона, реплики, бэкапы, хаос.
+# Адреса — по плану сети из Лабы 1: регион A 10.20.0.0/16, регион B 10.21.0.0/16.
+# Метки neoshop.region / neoshop.zone нужны scripts/chaos.sh: по ним «падает» зона или регион.
+name: neoshop-lab11
+
+x-pg-env: &pg-env
+  PGBACKREST_REPO1_CIPHER_PASS: ${BACKUP_CIPHER_PASS:?запусти scripts/init.sh}
+  APP_PASSWORD: ${APP_PASSWORD:?}
+  REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?}
+
+x-pg: &pg
+  image: neoshop-pg:lab11
+  build: ./postgres
+  restart: unless-stopped
+  stop_grace_period: 20s
+
+x-patroni-env: &patroni-env
+  <<: *pg-env
+  PGBACKREST_REPO1_PATH: /var/lib/pgbackrest/region-a
+  PATRONI_ETCD3_HOSTS: 10.20.32.20:2379,10.20.33.20:2379,10.20.34.20:2379
+  PATRONI_RESTAPI_LISTEN: 0.0.0.0:8008
+  PATRONI_RESTAPI_USERNAME: patroni
+  PATRONI_RESTAPI_PASSWORD: ${PATRONI_API_PASSWORD:?}
+  PATRONI_POSTGRESQL_LISTEN: 0.0.0.0:5432
+  PATRONI_POSTGRESQL_DATA_DIR: /var/lib/postgresql/18/data
+  PATRONI_SUPERUSER_USERNAME: postgres
+  PATRONI_SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:?}
+  PATRONI_REPLICATION_USERNAME: replicator
+  PATRONI_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?}
+  PATRONI_REWIND_USERNAME: rewind
+  PATRONI_REWIND_PASSWORD: ${REWIND_PASSWORD:?}
+
+x-etcd: &etcd
+  image: quay.io/coreos/etcd:v3.6.18
+  restart: unless-stopped
+
+x-etcd-env: &etcd-env
+  ETCD_INITIAL_CLUSTER: etcd-a=http://10.20.32.20:2380,etcd-b=http://10.20.33.20:2380,etcd-c=http://10.20.34.20:2380
+  ETCD_INITIAL_CLUSTER_STATE: new
+  ETCD_INITIAL_CLUSTER_TOKEN: neoshop-lab11
+  ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+  ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+  ETCD_LOG_LEVEL: warn
+
+x-service: &service
+  image: neoshop-web-api:lab11
+  build: ./service
+  restart: unless-stopped
+  stop_grace_period: 3s
+  # Имена *.neoshop.test сервисы узнают у того же DNS, что и покупатели.
+  dns: [10.21.250.1, 10.21.250.2]
+
+x-haproxy: &haproxy
+  image: haproxy:3.4.10-alpine
+  restart: unless-stopped
+  sysctls: { net.ipv4.ip_unprivileged_port_start: 0 }
+
+x-dns: &dns
+  image: powerdns/pdns-auth-51:5.1.8
+  restart: unless-stopped
+  volumes:
+    - ./configs/dns/pdns.conf:/etc/powerdns/pdns.conf:ro
+    - ./configs/dns/named.conf:/etc/powerdns/named.conf:ro
+    - ./configs/dns/active:/etc/powerdns/active:ro
+
+x-labels:
+  a-a: &zone-aa { neoshop.region: a, neoshop.zone: a }
+  a-b: &zone-ab { neoshop.region: a, neoshop.zone: b }
+  a-c: &zone-ac { neoshop.region: a, neoshop.zone: c }
+  b: &region-b { neoshop.region: b, neoshop.zone: b-a }
+
+services:
+  # ================= Глобальный DNS с проверками здоровья =================
+  ns1:
+    <<: *dns
+    networks: { neoshop: { ipv4_address: 10.21.250.1 } }
+  ns2:
+    <<: *dns
+    networks: { neoshop: { ipv4_address: 10.21.250.2 } }
+
+  # ================= Регион A, зона a =================
+  lb-a1:
+    <<: *haproxy
+    labels: *zone-aa
+    environment: { LB_NAME: lb-a1 }
+    volumes: ["./configs/haproxy/region-a.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    ports: ["127.0.0.1:8081:80"]
+    networks: { neoshop: { ipv4_address: 10.20.0.10 } }
+  front-a1:
+    <<: *service
+    labels: *zone-aa
+    command: ["python", "front.py"]
+    environment: { REGION: a, INSTANCE: front-a1 }
+    networks: { neoshop: { ipv4_address: 10.20.16.11 } }
+  api-a1:
+    <<: *service
+    labels: *zone-aa
+    environment: { REGION: a, INSTANCE: api-a1, DB_HOSTS: "10.20.32.10,10.20.33.10", DB_PASSWORD: "${APP_PASSWORD:?}" }
+    networks: { neoshop: { ipv4_address: 10.20.16.21 } }
+  pg-a1:
+    <<: *pg
+    hostname: pg-a1
+    labels: *zone-aa
+    environment:
+      <<: *patroni-env
+      PATRONI_NAME: pg-a1
+      PATRONI_RESTAPI_CONNECT_ADDRESS: 10.20.32.10:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: 10.20.32.10:5432
+    volumes: ["pg-a1:/var/lib/postgresql", "backup-repo:/var/lib/pgbackrest", "./configs/pgbackrest:/etc/pgbackrest:ro"]
+    networks: { neoshop: { ipv4_address: 10.20.32.10 } }
+  etcd-a:
+    <<: *etcd
+    labels: *zone-aa
+    environment: { <<: *etcd-env, ETCD_NAME: etcd-a, ETCD_DATA_DIR: /etcd-data, ETCD_ADVERTISE_CLIENT_URLS: "http://10.20.32.20:2379", ETCD_INITIAL_ADVERTISE_PEER_URLS: "http://10.20.32.20:2380" }
+    volumes: ["etcd-a:/etcd-data"]
+    networks: { neoshop: { ipv4_address: 10.20.32.20 } }
+
+  # ================= Регион A, зона b =================
+  lb-a2:
+    <<: *haproxy
+    labels: *zone-ab
+    environment: { LB_NAME: lb-a2 }
+    volumes: ["./configs/haproxy/region-a.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    networks: { neoshop: { ipv4_address: 10.20.1.10 } }
+  front-a2:
+    <<: *service
+    labels: *zone-ab
+    command: ["python", "front.py"]
+    environment: { REGION: a, INSTANCE: front-a2 }
+    networks: { neoshop: { ipv4_address: 10.20.20.11 } }
+  api-a2:
+    <<: *service
+    labels: *zone-ab
+    environment: { REGION: a, INSTANCE: api-a2, DB_HOSTS: "10.20.33.10,10.20.32.10", DB_PASSWORD: "${APP_PASSWORD:?}" }
+    networks: { neoshop: { ipv4_address: 10.20.20.21 } }
+  pg-a2:
+    <<: *pg
+    hostname: pg-a2
+    labels: *zone-ab
+    environment:
+      <<: *patroni-env
+      PATRONI_NAME: pg-a2
+      PATRONI_RESTAPI_CONNECT_ADDRESS: 10.20.33.10:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: 10.20.33.10:5432
+    volumes: ["pg-a2:/var/lib/postgresql", "backup-repo:/var/lib/pgbackrest", "./configs/pgbackrest:/etc/pgbackrest:ro"]
+    networks: { neoshop: { ipv4_address: 10.20.33.10 } }
+  etcd-b:
+    <<: *etcd
+    labels: *zone-ab
+    environment: { <<: *etcd-env, ETCD_NAME: etcd-b, ETCD_DATA_DIR: /etcd-data, ETCD_ADVERTISE_CLIENT_URLS: "http://10.20.33.20:2379", ETCD_INITIAL_ADVERTISE_PEER_URLS: "http://10.20.33.20:2380" }
+    volumes: ["etcd-b:/etcd-data"]
+    networks: { neoshop: { ipv4_address: 10.20.33.20 } }
+
+  # ================= Регион A, зона c: только голос в кворуме =================
+  etcd-c:
+    <<: *etcd
+    labels: *zone-ac
+    environment: { <<: *etcd-env, ETCD_NAME: etcd-c, ETCD_DATA_DIR: /etcd-data, ETCD_ADVERTISE_CLIENT_URLS: "http://10.20.34.20:2379", ETCD_INITIAL_ADVERTISE_PEER_URLS: "http://10.20.34.20:2380" }
+    volumes: ["etcd-c:/etcd-data"]
+    networks: { neoshop: { ipv4_address: 10.20.34.20 } }
+
+  # ================= Регион B: резерв =================
+  lb-b:
+    <<: *haproxy
+    labels: *region-b
+    environment: { LB_NAME: lb-b }
+    volumes: ["./configs/haproxy/region-b.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    ports: ["127.0.0.1:8082:80"]
+    networks: { neoshop: { ipv4_address: 10.21.0.10 } }
+  # Без фиксированных адресов: при переключении число экземпляров растёт (--scale).
+  front-b:
+    <<: *service
+    labels: *region-b
+    command: ["python", "front.py"]
+    environment: { REGION: b }
+    networks: [neoshop]
+  api-b:
+    <<: *service
+    labels: *region-b
+    environment: { REGION: b, DB_HOSTS: "10.21.32.10", DB_PASSWORD: "${APP_PASSWORD:?}" }
+    networks: [neoshop]
+  pg-b:
+    <<: *pg
+    hostname: pg-b
+    labels: *region-b
+    command: ["run-standby.sh"]
+    environment: { <<: *pg-env, PRIMARY_HOSTS: "10.20.32.10,10.20.33.10", PGBACKREST_REPO1_PATH: /var/lib/pgbackrest/region-b }
+    volumes: ["pg-b:/var/lib/postgresql", "backup-repo:/var/lib/pgbackrest", "./configs/pgbackrest:/etc/pgbackrest:ro"]
+    networks: { neoshop: { ipv4_address: 10.21.32.10 } }
+
+  # ================= Покупатель: проверяет сайт снаружи =================
+  probe:
+    <<: *service
+    command: ["sleep", "infinity"]
+    networks: { neoshop: { ipv4_address: 10.21.251.10 } }
+
+  # Учебное восстановление из бэкапа в пустой контейнер (scripts/restore-test.sh).
+  restore:
+    <<: *pg
+    profiles: [tools]
+    restart: "no"
+    command: ["restore-drill.sh"]
+    environment: { <<: *pg-env, PGBACKREST_REPO1_PATH: "/var/lib/pgbackrest/${RESTORE_FROM:-region-a}" }
+    volumes: ["backup-repo:/var/lib/pgbackrest:ro", "./configs/pgbackrest:/etc/pgbackrest:ro"]
+    networks: [neoshop]
+
+volumes:
+  pg-a1:
+  pg-a2:
+  pg-b:
+  etcd-a:
+  etcd-b:
+  etcd-c:
+  backup-repo:
+
+networks:
+  neoshop:
+    ipam:
+      config:
+        - subnet: 10.20.0.0/15          # 10.20.x.x — регион A, 10.21.x.x — регион B
+          ip_range: 10.21.16.0/24       # адреса для масштабируемых экземпляров региона B
+          gateway: 10.20.255.254
