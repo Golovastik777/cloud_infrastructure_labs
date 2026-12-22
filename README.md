@@ -18,7 +18,7 @@
 | 4 | Kafka между оформлением заказа и складом: Strimzi (KRaft) на k3s через Helm, Kafka UI, мониторинг и алерты | [`lab-4/README.md`](lab-4/README.md), раздел «Лабораторная работа 4» в [`lab1/report.md`](lab1/report.md) |
 | 5 | Хранилища данных: Block, File, Object — EBS / EFS / S3, жизненный цикл и Object Lock, схема по зонам | раздел «Лабораторная работа 5» в [`lab1/report.md`](lab1/report.md), [`lab-5/scheme/storage.mmd`](lab-5/scheme/storage.mmd) |
 | 6 | Репликация PostgreSQL: primary + реплика в Docker Compose, replication lag, CAP, ручной failover, мониторинг и алерты | [`lab-6/README.md`](lab-6/README.md), раздел «Лабораторная работа 6» в [`lab1/report.md`](lab1/report.md) |
-| 7 | Безопасность: Shared Responsibility, IAM-политика сервисного аккаунта, Vault, KMS и envelope encryption, SG / NACL / WAF, аудит | раздел «Лабораторная работа 7» в [`lab1/report.md`](lab1/report.md), [`lab-7/scheme/`](lab-7/scheme/), [`lab-7/iam/backup-sa-policy.json`](lab-7/iam/backup-sa-policy.json) |
+| 7 | Безопасность: Shared Responsibility, IAM-политика сервисного аккаунта, Vault, KMS и envelope encryption, SG / NACL / WAF, аудит | [`lab-7/README.md`](lab-7/README.md), раздел [«Лабораторная работа 7»](lab1/report.md#лабораторная-работа-7--безопасность-облачной-инфраструктуры-neoshop) в `lab1/report.md` |
 | 8 | ELK для логов: Elasticsearch + Kibana, маппинг, поиск и агрегации, ILM + rollover через алиас, мониторинг через elasticsearch_exporter, Prometheus и Grafana с тремя алертами | [`lab-8/README.md`](lab-8/README.md), раздел «Лабораторная работа 8» в [`lab1/report.md`](lab1/report.md) |
 | 9 | FinOps: модели цен On-Demand / CVoS / прерываемые, расчёт по прайсу Yandex Cloud, теги и бюджет в локальном эмуляторе, rightsizing, автомасштабирование, классы хранения | [`lab-9/README.md`](lab-9/README.md), раздел «Лабораторная работа 9» в [`lab1/report.md`](lab1/report.md) |
 | 10 | Внутренний GitLab: единый вход в GitLab и Grafana через Keycloak (OIDC), nginx-рубеж с TLS и правилами доступа, статический и динамический (Kubernetes) раннеры под нагрузкой, мониторинг GitLab и три алерта | [`lab-10/README.md`](lab-10/README.md), раздел «Лабораторная работа 10» в [`lab1/report.md`](lab1/report.md) |
@@ -62,6 +62,7 @@ cloud_infrastructure_labs/
 │   ├── slow-link/         # tc netem: медленный канал до реплики
 │   └── screenshots/
 ├── lab-7/
+│   ├── README.md          # где в отчёте ответ на каждое задание
 │   ├── scheme/
 │   │   ├── shared-responsibility.mmd  # две ветки ответственности (Mermaid)
 │   │   └── traffic.mmd                # WAF → NACL → SG → приложение (Mermaid)
