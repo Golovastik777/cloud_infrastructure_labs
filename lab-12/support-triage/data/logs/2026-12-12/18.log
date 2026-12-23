@@ -1,0 +1,10 @@
+18:07:09 WARN neoshop-api trace=d0718c1a Rate limit exceeded on /api/login from 203.0.113.45, 120 requests per minute
+18:11:56 WARN notification-service trace=1b941f43 SMS provider returned 429, retry 2 of 5 in 30 s
+18:13:55 WARN payment-gateway trace=1607b1c4 Provider response time 3800 ms exceeds SLA 3000 ms, provider=card
+18:23:07 INFO notification-service trace=353a0106 Push notification delivered to 1832 devices, campaign=winter-sale
+18:31:30 INFO neoshop-web trace=8a2ad16e GET / 200 in 64 ms
+18:37:10 WARN order-service trace=f22ff5fd Consumer lag on topic orders is 1520 messages for group picker-service
+18:43:36 WARN neoshop-api trace=e18692e2 Login failed for user u-50981: invalid password, attempt 3 of 5
+18:47:32 INFO wal-g trace=e0c99f3e wal-push uploaded 000000010000004A0000003D to s3://neoshop-backups
+18:50:11 WARN postgresql trace=18fd64f7 replication slot replica1 is inactive, retained WAL 812 MB
+18:57:34 INFO search trace=f3332eb0 Reindex of products completed: 48210 documents in 41 s

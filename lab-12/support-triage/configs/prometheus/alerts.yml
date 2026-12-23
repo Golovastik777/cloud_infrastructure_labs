@@ -1,0 +1,28 @@
+# Три алерта. Почему именно эти метрики — в README, раздел «Мониторинг».
+# Окна укорочены для стенда: жалобы здесь идут подряд, а не десятками в день.
+groups:
+  - name: support-triage
+    rules:
+      - alert: TriageAgentFailing
+        expr: sum(increase(triage_tickets_total{reason=~"agent_error|bad_answer"}[10m])) > 0 or max(ollama_up) == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "Агент не разбирает жалобы: они уходят людям необработанными"
+          action: "Проверить Ollama (ollama ps), затем контейнеры mcp-files и mcp-git"
+      - alert: TriageSlow
+        expr: histogram_quantile(0.95, sum by (le) (increase(triage_duration_seconds_bucket[15m]))) > 180
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "95% жалоб разбираются дольше 3 минут"
+          action: "Посмотреть очередь в n8n и загрузку модели; проверить, не вырос ли размер логов"
+      - alert: TriageMostlyHuman
+        expr: |
+          sum(increase(triage_tickets_total{route="human"}[15m])) / sum(increase(triage_tickets_total[15m])) > 0.5
+          and sum(increase(triage_tickets_total[15m])) >= 4
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "Больше половины жалоб агент отдаёт людям"
+          action: "Открыть последние тикеты с route: human и сравнить поле reason; поправить skill или логи"

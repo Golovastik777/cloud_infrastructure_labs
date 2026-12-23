@@ -1,0 +1,98 @@
+name: neoshop-lab12
+
+services:
+  n8n:
+    image: n8nio/n8n:3.7.4
+    ports: ["127.0.0.1:5678:5678"]
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?запусти scripts/init.sh}
+      N8N_HOST: localhost
+      N8N_WEBHOOK_URL: http://localhost:5678/
+      N8N_SECURE_COOKIE: "false"           # стенд открывается по http://localhost
+      N8N_RESTRICT_FILE_ACCESS_TO: /data   # ноды работают только с этими файлами
+      GENERIC_TIMEZONE: UTC
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      EXECUTIONS_DATA_MAX_AGE: 168
+      N8N_METRICS: "true"
+      N8N_METRICS_INCLUDE_WORKFLOW_NAME_LABEL: "true"
+      N8N_METRICS_INCLUDE_MESSAGE_EVENT_BUS_METRICS: "true"
+      N8N_METRICS_INCLUDE_AGENT_METRICS: "true"
+    volumes:
+      - n8n:/home/node/.n8n
+      - ./runtime/tickets:/data/tickets
+      - ./skills:/data/skills:ro
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5678/healthz/readiness"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+    restart: unless-stopped
+
+  # MCP-сервер «файлы»: логи. Только чтение: и том, и список инструментов.
+  mcp-files:
+    build: ./mcp
+    image: neoshop-mcp:lab12
+    command: ["--stdio", "mcp-server-filesystem /data/logs",
+              "--tools", "list_directory", "--tools", "read_text_file"]
+    volumes:
+      - ./data/logs:/data/logs:ro
+    healthcheck: &mcp-health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # MCP-сервер «git»: история кода бэкенда. Инструменты записи (commit, checkout, reset) не отдаются.
+  mcp-git:
+    image: neoshop-mcp:lab12
+    command: ["--stdio", "/opt/git-mcp/bin/mcp-server-git --repository /data/repo",
+              "--tools", "git_log", "--tools", "git_show"]
+    volumes: ["./runtime/repo:/data/repo:ro"]
+    healthcheck: *mcp-health
+    restart: unless-stopped
+
+  # Чат команды: принимает сообщение от workflow и показывает его на странице
+  team-chat:
+    image: python:3.12.16-slim
+    command: ["python", "-u", "/app/team_chat.py"]
+    ports: ["127.0.0.1:8090:8090"]
+    volumes: ["./services:/app:ro"]
+    restart: unless-stopped
+
+  # Метрики самого процесса: сколько тикетов, куда ушли, как долго разбирались, жива ли модель
+  exporter:
+    image: python:3.12.16-slim
+    command: ["python", "-u", "/app/exporter.py"]
+    volumes: ["./services:/app:ro", "./runtime/tickets:/data/tickets:ro"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    ports: ["127.0.0.1:9095:9090"]
+    volumes: ["./configs/prometheus:/etc/prometheus:ro", "prometheus:/prometheus"]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    ports: ["127.0.0.1:3015:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?запусти scripts/init.sh}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"    # смотреть можно без входа, менять — нет
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - ./configs/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./configs/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    restart: unless-stopped
+
+volumes:
+  n8n:
+  prometheus:

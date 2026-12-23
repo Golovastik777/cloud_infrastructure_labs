@@ -1,0 +1,3 @@
+21:07:01 INFO wal-g trace=17264c2b backup-push completed: base_000000010000004A00000012, 18.2 GB in 412 s
+21:16:26 INFO redis trace=d1039d1d Background saving terminated with success
+21:21:49 WARN search trace=0c867715 Search query took 1320 ms: q="зимняя куртка", filters=size:M,color:black

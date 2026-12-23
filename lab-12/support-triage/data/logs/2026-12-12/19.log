@@ -1,0 +1,18 @@
+19:06:15 ERROR wal-g trace=329911da wal-push failed for 000000010000004A0000003C: S3 PutObject AccessDenied
+19:09:01 INFO payment-gateway trace=8281a6bf Refund for order 100201 completed, amount=2990.00 RUB
+19:11:07 INFO neoshop-web trace=81e6187f GET /catalog/jackets 200 in 143 ms, page=1
+19:17:16 ERROR neoshop-api trace=e86c68cd Checkout failed: upstream order-service timeout after 5000 ms, user_id=u-33102
+19:17:16 ERROR order-service trace=e86c68cd Stock reservation conflict for sku=SKU-40417, requested=2, available=0
+19:17:16 ERROR postgresql trace=e86c68cd could not serialize access due to concurrent update on table stock_reservations
+19:17:16 INFO neoshop-web trace=e86c68cd POST /checkout 502 in 5003 ms, cart_id=c-77391
+19:21:02 INFO neoshop-api trace=607e39d1 User u-50981 logged in, method=password
+19:29:39 INFO picker-service trace=2cdd3fbe Order 100243 packed, parcel weight 2.4 kg, handed to courier
+19:34:31 ERROR payment-gateway trace=a9c59a2d Webhook signature verification failed for event evt_88123, request rejected
+19:44:20 ERROR picker-service trace=c437b057 Failed to commit Kafka offset for partition orders-1: rebalance in progress
+19:48:23 INFO catalog-service trace=c3a90b68 Product SKU-40417 price updated: 4990.00 -> 4590.00 RUB
+19:52:48 INFO neoshop-api trace=6f83f5be GET /api/products?category=12 200 in 77 ms
+19:55:29 INFO neoshop-api trace=683b4eb1 POST /api/orders accepted, user_id=u-48213, items=3, total=7480.00 RUB
+19:55:29 INFO neoshop-web trace=683b4eb1 GET /checkout 200 in 182 ms, cart_id=c-77120
+19:55:29 INFO order-service trace=683b4eb1 Order 100245 created, published OrderCreated to topic orders (partition 2)
+19:55:30 INFO payment-gateway trace=683b4eb1 Payment for order 100245 authorized, amount=7480.00 RUB, provider=sbp
+19:55:30 INFO picker-service trace=683b4eb1 Order 100245 assigned to picker p-17, warehouse msk-1

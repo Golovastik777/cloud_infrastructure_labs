@@ -1,0 +1,17 @@
+20:03:06 INFO postgresql trace=a9c85101 checkpoint complete: wrote 1824 buffers (11.1%); write=26.904 s
+20:11:07 ERROR neoshop-api trace=2756064e Unhandled exception in GET /api/orders/100198: NullPointerException in OrderMapper.toDto
+20:20:36 INFO notification-service trace=260642c1 Email 'order confirmed' sent for order 100245 via smtp-provider
+20:22:38 INFO order-service trace=23f0a53e Order 100247 status changed: paid -> assembling
+20:27:25 INFO neoshop-web trace=be6686fa Static asset served from CDN cache miss: /_next/static/chunks/main.js
+20:31:54 ERROR neoshop-api trace=00c0b01b Redis connection timeout after 1000 ms, falling back to PostgreSQL for cart c-78002
+20:31:54 WARN redis trace=00c0b01b Client output buffer limit reached for client id=4412, closing connection
+20:37:39 INFO neoshop-web trace=9e04c484 GET /catalog/smartphones 200 in 2410 ms, page=3
+20:37:39 WARN catalog-service trace=9e04c484 Slow query 2214 ms on replica pg-replica: SELECT * FROM products WHERE category_id = 12 ORDER BY price
+20:37:39 WARN postgresql trace=9e04c484 duration: 2214.318 ms  statement: SELECT * FROM products WHERE category_id = 12 ORDER BY price
+20:46:02 INFO neoshop-api trace=2c066807 POST /api/orders accepted, user_id=u-10577, items=1, total=129990.00 RUB
+20:46:02 INFO order-service trace=2c066807 Order 100246 cancelled after payment decline, stock released
+20:46:02 INFO order-service trace=2c066807 Order 100246 created, published OrderCreated to topic orders (partition 0)
+20:46:02 WARN payment-gateway trace=2c066807 Payment for order 100246 declined by provider: insufficient funds
+20:48:33 ERROR postgresql trace=3956f680 FATAL: password authentication failed for user "neoshop_app"
+20:56:58 INFO neoshop-web trace=618ef7c4 GET /product/SKU-10023 200 in 91 ms
+20:59:23 INFO neoshop-api trace=a5ddc167 GET /api/cart 200 in 38 ms, user_id=u-48213
